@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:uuid/uuid.dart';
+
+import '../../../core/logging/app_logger.dart';
+import 'coordination_signal.dart';
+import 'event_ledger_repository.dart';
+import 'key_exchange_repository.dart';
+import 'peer_sync_engine.dart';
+import 'peer_transport.dart';
+import 'remote_coordination_service.dart';
+import 'shop_key_manager.dart';
+import 'sync_session.dart';
+import 'sync_status.dart';
+
+/// Orchestrates peer discovery, dialing, inbound offer handling, retry with
+/// exponential backoff, and user-facing synchronization status for one shop.
+///
+/// The service is intentionally single-shop: instantiate one per shop the
+/// current device is a member of.
+class SyncService {
+  SyncService({
+    required this.shopId,
+    required this.deviceId,
+    required this.ledger,
+    required this.keyManager,
+    required this.keyExchangeRepository,
+    required this.coordination,
+    required this.transportFactory,
+    Uuid uuid = const Uuid(),
+    Duration minBackoff = const Duration(seconds: 2),
+    Duration maxBackoff = const Duration(minutes: 2),
+  }) : _uuid = uuid,
+       _minBackoff = minBackoff,
+       _maxBackoff = maxBackoff;
+
+  final String shopId;
+  final String deviceId;
+  final EventLedgerRepository ledger;
+  final ShopKeyManager keyManager;
+  final KeyExchangeRepository keyExchangeRepository;
+  final RemoteCoordinationService coordination;
+  final PeerTransportFactory transportFactory;
+  final Uuid _uuid;
+  final Duration _minBackoff;
+  final Duration _maxBackoff;
+
+  final _status = StreamController<SyncStatus>.broadcast();
+  final _activeSessions = <String, Future<void>>{};
+  StreamSubscription<CoordinationSignal>? _signalSub;
+  Timer? _retryTimer;
+  SyncStatus _current = SyncStatus.offline;
+  int _attempt = 0;
+  bool _stopped = false;
+  bool _syncing = false;
+
+  Stream<SyncStatus> get status => _status.stream;
+
+  SyncStatus get currentStatus => _current;
+
+  Future<void> start() async {
+    if (_signalSub != null) return;
+    _signalSub = coordination
+        .watchSignals(shopId: shopId, deviceId: deviceId)
+        .listen(_onSignal, onError: (Object error) {
+      _setStatus(
+        _current.copyWith(phase: SyncStatusPhase.error, error: error),
+      );
+    });
+  }
+
+  Future<void> stop() async {
+    _stopped = true;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    await _signalSub?.cancel();
+    _signalSub = null;
+  }
+
+  /// Performs one anti-entropy pass with an available peer, if any.
+  Future<SyncSessionResult?> syncNow() async {
+    if (_syncing) return null;
+    _syncing = true;
+    _setStatus(const SyncStatus(
+      phase: SyncStatusPhase.discovering,
+      message: 'Looking for a peer device…',
+    ));
+    try {
+      final peers = await keyExchangeRepository.fetchApprovedDeviceKeys(shopId);
+      final candidates = peers.entries
+          .where((entry) => entry.key != deviceId)
+          .toList(growable: false);
+      if (candidates.isEmpty) {
+        _attempt = 0;
+        _setStatus(const SyncStatus(
+          phase: SyncStatusPhase.waitingForPeer,
+          message: 'No approved peer devices yet.',
+        ));
+        return null;
+      }
+
+      final myPublicKey = await keyManager.currentEd25519PublicKey();
+      Object? lastError;
+      for (final entry in candidates) {
+        final result = await _dialPeer(
+          peerDeviceId: entry.key,
+          peerPublicKey: entry.value.ed25519PublicKey,
+          myPublicKey: myPublicKey,
+        );
+        if (result != null && result.isSuccessful) {
+          _attempt = 0;
+          _setStatus(SyncStatus(
+            phase: SyncStatusPhase.upToDate,
+            message: 'Up to date',
+            lastSyncedAt: DateTime.now().toUtc(),
+          ));
+          return result;
+        }
+        lastError = result?.error;
+      }
+      _attempt++;
+      _setStatus(SyncStatus(
+        phase: SyncStatusPhase.error,
+        message: 'Sync failed. Will retry shortly.',
+        error: lastError,
+      ));
+      _scheduleRetry();
+      return null;
+    } catch (error, stackTrace) {
+      AppLogger.error(
+        operation: 'sync.discover',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      _attempt++;
+      _setStatus(SyncStatus(
+        phase: SyncStatusPhase.error,
+        message: 'Sync failed.',
+        error: error,
+      ));
+      _scheduleRetry();
+      return null;
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  void _scheduleRetry() {
+    if (_stopped || _retryTimer?.isActive == true) return;
+    _retryTimer = Timer(_nextBackoff, () {
+      _retryTimer = null;
+      if (!_stopped) {
+        unawaited(syncNow());
+      }
+    });
+  }
+
+  Duration get _nextBackoff {
+    final base = _minBackoff.inMilliseconds * pow(2, min(_attempt, 8));
+    final capped = min(base, _maxBackoff.inMilliseconds.toDouble());
+    final jitter = Random().nextDouble() * 0.3 * capped;
+    return Duration(milliseconds: (capped + jitter).round());
+  }
+
+  Future<SyncSessionResult?> _dialPeer({
+    required String peerDeviceId,
+    required String peerPublicKey,
+    required String myPublicKey,
+  }) async {
+    final sessionId = _uuid.v4();
+    _setStatus(const SyncStatus(
+      phase: SyncStatusPhase.connecting,
+      message: 'Connecting to a peer…',
+    ));
+    final engine = PeerSyncEngine(
+      shopId: shopId,
+      myDeviceId: deviceId,
+      myEd25519PublicKey: myPublicKey,
+      peerDeviceId: peerDeviceId,
+      peerEd25519PublicKey: peerPublicKey,
+      ledger: ledger,
+      keyManager: keyManager,
+      isInitiator: true,
+      sessionId: sessionId,
+    );
+    try {
+      final transport = await transportFactory.connect(
+        shopId: shopId,
+        localDeviceId: deviceId,
+        remoteDeviceId: peerDeviceId,
+        sessionId: sessionId,
+      );
+      _setStatus(const SyncStatus(
+        phase: SyncStatusPhase.authenticating,
+        message: 'Securing connection…',
+      ));
+      final result = await engine.run(transport);
+      await transport.close();
+      return result;
+    } catch (error) {
+      return SyncSessionResult(
+        phase: SyncSessionPhase.failed,
+        error: error,
+      );
+    }
+  }
+
+  void _onSignal(CoordinationSignal signal) {
+    if (_stopped) return;
+    if (signal.type != 'offer') return;
+    final sessionId = signal.sessionId;
+    if (sessionId == null || sessionId.isEmpty) return;
+    if (_activeSessions.containsKey(sessionId)) return;
+    final future = _handleIncomingOffer(signal).whenComplete(() {
+      _activeSessions.remove(sessionId);
+    });
+    _activeSessions[sessionId] = future;
+  }
+
+  Future<void> _handleIncomingOffer(CoordinationSignal offer) async {
+    try {
+      final myPublicKey = await keyManager.currentEd25519PublicKey();
+      final peers = await keyExchangeRepository.fetchApprovedDeviceKeys(shopId);
+      final peer = peers[offer.fromDeviceId];
+      if (peer == null) return; // Not an approved peer.
+
+      final transport = await transportFactory.acceptOffer(offer);
+      if (transport == null) return;
+
+      final engine = PeerSyncEngine(
+        shopId: shopId,
+        myDeviceId: deviceId,
+        myEd25519PublicKey: myPublicKey,
+        peerDeviceId: offer.fromDeviceId,
+        peerEd25519PublicKey: peer.ed25519PublicKey,
+        ledger: ledger,
+        keyManager: keyManager,
+        isInitiator: false,
+        sessionId: offer.sessionId!,
+      );
+      _setStatus(const SyncStatus(
+        phase: SyncStatusPhase.synchronizing,
+        message: 'Receiving updates from a peer…',
+      ));
+      final result = await engine.run(transport);
+      await transport.close();
+      if (result.isSuccessful) {
+        _setStatus(SyncStatus(
+          phase: SyncStatusPhase.upToDate,
+          message: 'Up to date',
+          lastSyncedAt: DateTime.now().toUtc(),
+        ));
+      }
+    } catch (error, stackTrace) {
+      AppLogger.error(
+        operation: 'sync.accept_offer',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  void _setStatus(SyncStatus status) {
+    _current = status;
+    if (!_status.isClosed) _status.add(status);
+  }
+}
