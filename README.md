@@ -45,8 +45,9 @@ database data; `supabase db reset` reapplies migrations but resets local data.
 - [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
   creates the tables, row-level security, atomic balance RPCs, Realtime setup,
   and the `photos` Storage bucket.
-- Row-level security scopes data to the signed-in Supabase user. Brothers
-  share records by signing in with the same account.
+- Row-level security scopes records to active shop memberships. The shop
+  administrator can invite brothers to access the shared ledger with their own
+  sign-in.
 - Entry creation/deletion and balance updates run in database functions so
   each record and its balance change happen atomically.
 - The `photos` bucket is public so customer and receipt images can be displayed
@@ -67,10 +68,32 @@ peer-to-peer synchronization are not implemented yet.
 - [Supabase dependencies](docs/supabase-dependencies.md)
 - [Phase 1 completion report](docs/phase-1-completion-report.md)
 
-## Deploy later
+## Staging and downloads
 
-When ready, create a hosted Supabase project, link it with
-`npx --yes supabase@latest link`, and push the migrations with
-`npx --yes supabase@latest db push`. Use that project's URL and publishable
-key for the deployed app. Never put a `service_role` or secret key in the
-Flutter app.
+The staging backend is the hosted Supabase project `spqrzernyxnqjodfvcsw`.
+Migrations `0001` through `0005` have been applied. Supabase provides the
+database, authentication, file storage, and realtime APIs; the app does not
+currently need a separate Render service.
+
+To apply future migrations through the CLI, authenticate and link the project,
+then push the migration folder:
+
+```powershell
+npx --yes supabase@latest login
+npx --yes supabase@latest link --project-ref spqrzernyxnqjodfvcsw
+npx --yes supabase@latest db push
+```
+
+For staging builds, provide the hosted project URL and its publishable key as
+dart-defines. Never put a `service_role` or secret key in the Flutter app:
+
+```powershell
+flutter build apk --debug `
+  --dart-define=SUPABASE_URL=https://spqrzernyxnqjodfvcsw.supabase.co `
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=REPLACE_WITH_PUBLISHABLE_KEY
+```
+
+The public download page is in `download-site/public/`. Deploy it on Vercel
+with `download-site` as the project root, framework preset `Other`, and output
+directory `public`. The APK download stays disabled until release signing is
+configured; do not distribute the debug-signed staging APK.

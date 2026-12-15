@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#103b31">
+    <meta
+      name="description"
+      content="Khata helps shopkeepers track customer dues, payments, receipts, and reminders."
+    >
+    <title>Khata — Shop dues, made clear</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #17352e;
+        background: #f7f6f1;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 320px;
+        margin: 0;
+      }
+
+      .page {
+        width: min(1120px, calc(100% - 40px));
+        margin: 0 auto;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 28px 0;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 11px;
+        color: inherit;
+        font-size: 1.15rem;
+        font-weight: 750;
+        letter-spacing: -0.04em;
+        text-decoration: none;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        border-radius: 12px;
+        background: #d3efb6;
+        color: #103b31;
+        font-size: 1.15rem;
+        font-weight: 850;
+      }
+
+      .top-note {
+        color: #66776f;
+        font-size: 0.9rem;
+      }
+
+      main {
+        padding: 43px 0 80px;
+      }
+
+      .hero {
+        position: relative;
+        overflow: hidden;
+        padding: clamp(32px, 7vw, 78px);
+        border-radius: 32px;
+        background:
+          radial-gradient(ellipse at 87% 14%, rgba(211, 239, 182, 0.22), transparent 30%),
+          linear-gradient(135deg, #103b31, #195647 72%, #236451);
+        color: #fff;
+      }
+
+      .hero::after {
+        position: absolute;
+        right: -82px;
+        bottom: -204px;
+        width: 390px;
+        height: 390px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 50%;
+        box-shadow: 0 0 0 34px rgba(255, 255, 255, 0.025), 0 0 0 70px rgba(255, 255, 255, 0.02);
+        content: "";
+        pointer-events: none;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        margin: 0 0 25px;
+        color: #d3efb6;
+        font-size: 0.78rem;
+        font-weight: 750;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow::before {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        content: "";
+      }
+
+      h1 {
+        max-width: 720px;
+        margin: 0;
+        font-size: clamp(2.6rem, 7vw, 5rem);
+        font-weight: 720;
+        letter-spacing: -0.065em;
+        line-height: 1.02;
+      }
+
+      .intro {
+        max-width: 590px;
+        margin: 24px 0 0;
+        color: #d1e0da;
+        font-size: clamp(1rem, 2vw, 1.15rem);
+        line-height: 1.75;
+      }
+
+      .download-area {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        margin-top: 35px;
+      }
+
+      .download-button {
+        min-height: 52px;
+        padding: 0 23px;
+        border: 0;
+        border-radius: 14px;
+        background: #d3efb6;
+        color: #17352e;
+        font: inherit;
+        font-weight: 750;
+        cursor: not-allowed;
+        opacity: 0.9;
+      }
+
+      .download-note {
+        max-width: 255px;
+        margin: 0;
+        color: #c1d5cc;
+        font-size: 0.82rem;
+        line-height: 1.5;
+      }
+
+      .section-heading {
+        margin: 56px 0 21px;
+        font-size: 1.4rem;
+        letter-spacing: -0.035em;
+      }
+
+      .features {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .feature {
+        min-height: 180px;
+        padding: 24px;
+        border: 1px solid #e6e8df;
+        border-radius: 20px;
+        background: #fff;
+      }
+
+      .feature-icon {
+        display: grid;
+        width: 40px;
+        height: 40px;
+        place-items: center;
+        border-radius: 13px;
+        background: #edf5e6;
+        color: #28614e;
+        font-size: 1.1rem;
+        font-weight: 800;
+      }
+
+      .feature h3 {
+        margin: 18px 0 7px;
+        font-size: 1rem;
+        letter-spacing: -0.02em;
+      }
+
+      .feature p {
+        margin: 0;
+        color: #68766f;
+        font-size: 0.9rem;
+        line-height: 1.6;
+      }
+
+      footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 24px 0 34px;
+        border-top: 1px solid #e4e6de;
+        color: #68766f;
+        font-size: 0.82rem;
+      }
+
+      @media (max-width: 700px) {
+        .page {
+          width: min(100% - 28px, 540px);
+        }
+
+        header {
+          padding: 20px 0;
+        }
+
+        .top-note {
+          max-width: 130px;
+          text-align: right;
+        }
+
+        main {
+          padding: 18px 0 54px;
+        }
+
+        .hero {
+          border-radius: 24px;
+        }
+
+        .download-area {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 12px;
+        }
+
+        .features {
+          grid-template-columns: 1fr;
+        }
+
+        .feature {
+          min-height: auto;
+        }
+
+        footer {
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <a class="brand" href="/" aria-label="Khata home">
+          <span class="brand-mark" aria-hidden="true">K</span>
+          <span>Khata</span>
+        </a>
+        <span class="top-note">A clearer way to manage shop dues</span>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="hero-title">
+          <p class="eyebrow">Your shop, on the same page</p>
+          <h1 id="hero-title">Every due. Every payment. Clear as day.</h1>
+          <p class="intro">
+            Keep customer balances and payment history together. Share one live
+            shop account with your brothers, so everyone can see the same records.
+          </p>
+          <div class="download-area">
+            <button class="download-button" type="button" disabled>
+              Android app coming soon
+            </button>
+            <p class="download-note">
+              We’re preparing the signed release. The APK will be posted here
+              when it’s ready.
+            </p>
+          </div>
+        </section>
+
+        <h2 class="section-heading">The daily essentials, all in one place</h2>
+        <section class="features" aria-label="Khata features">
+          <article class="feature">
+            <span class="feature-icon" aria-hidden="true">01</span>
+            <h3>Customer ledger</h3>
+            <p>See each customer’s balance, payments, and due history at a glance.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-icon" aria-hidden="true">02</span>
+            <h3>Receipts and records</h3>
+            <p>Keep payment notes and receipt photos alongside the related entry.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-icon" aria-hidden="true">03</span>
+            <h3>WhatsApp reminders</h3>
+            <p>Open a ready-to-review reminder for a customer directly in WhatsApp.</p>
+          </article>
+        </section>
+      </main>
+
+      <footer>
+        <span>Khata — simple records for busy shops.</span>
+        <span>APK downloads will be enabled after release signing is configured.</span>
+      </footer>
+    </div>
+  </body>
+</html>
