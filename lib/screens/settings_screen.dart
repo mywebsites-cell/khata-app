@@ -4,16 +4,19 @@ import 'package:provider/provider.dart';
 import '../core/errors/app_error_presenter.dart';
 import '../features/settings/domain/settings_repository.dart';
 import '../features/settings/domain/shop_settings.dart';
+import 'shop_team_screen.dart';
 
 /// Screen to configure shop name, country code, currency, and WhatsApp message template.
 class SettingsScreen extends StatefulWidget {
   final String shopId;
   final ShopSettings initialSettings;
+  final bool isAdministrator;
 
   const SettingsScreen({
     super.key,
     required this.shopId,
     required this.initialSettings,
+    required this.isAdministrator,
   });
 
   @override
@@ -107,6 +110,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.isAdministrator) ...[
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ShopTeamScreen(
+                          shopId: widget.shopId,
+                          isAdministrator: true,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.groups_outlined),
+                  label: const Text('Manage shop team and devices'),
+                ),
+                const SizedBox(height: 16),
+              ],
               TextFormField(
                 controller: _shopNameController,
                 decoration: const InputDecoration(

@@ -14,8 +14,7 @@ import 'supabase_error_mapper.dart';
 /// server-side `signals_select_peer` row-level-security policy and
 /// `send_sync_signal` RPC enforce that both parties are approved members of
 /// the same shop.
-class SupabaseRemoteCoordinationService
-    implements RemoteCoordinationService {
+class SupabaseRemoteCoordinationService implements RemoteCoordinationService {
   SupabaseRemoteCoordinationService(this._client);
 
   final SupabaseClient _client;
@@ -96,6 +95,7 @@ class SupabaseRemoteCoordinationService
           'send_sync_signal',
           params: {
             'p_shop_id': signal.shopId,
+            'p_from_device_id': signal.fromDeviceId,
             'p_to_device_id': signal.toDeviceId,
             'p_signal_type': signal.type,
             'p_payload': payload,

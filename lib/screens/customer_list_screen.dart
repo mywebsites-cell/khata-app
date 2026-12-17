@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,6 +11,8 @@ import '../features/customers/domain/customer_repository.dart';
 import '../features/customers/domain/customer_search.dart';
 import '../features/settings/domain/settings_repository.dart';
 import '../features/settings/domain/shop_settings.dart';
+import '../features/synchronization/domain/sync_service.dart';
+import '../features/synchronization/domain/sync_status.dart';
 import '../shared/widgets/async_error_view.dart';
 import '../widgets/customer_avatar.dart';
 import 'add_edit_customer_screen.dart';
@@ -18,8 +22,15 @@ import 'settings_screen.dart';
 /// Main screen showing the live searchable list of customers and total shop dues.
 class CustomerListScreen extends StatefulWidget {
   final String shopId;
+  final bool isAdministrator;
+  final SyncService? syncService;
 
-  const CustomerListScreen({super.key, required this.shopId});
+  const CustomerListScreen({
+    super.key,
+    required this.shopId,
+    required this.isAdministrator,
+    this.syncService,
+  });
 
   @override
   State<CustomerListScreen> createState() => _CustomerListScreenState();
@@ -58,6 +69,27 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
           appBar: AppBar(
             title: Text(settings.shopName),
             actions: [
+              if (widget.syncService != null)
+                StreamBuilder<SyncStatus>(
+                  stream: widget.syncService!.status,
+                  initialData: widget.syncService!.currentStatus,
+                  builder: (context, snapshot) {
+                    final status = snapshot.data ?? SyncStatus.offline;
+                    return IconButton(
+                      tooltip: status.message ?? _syncLabel(status.phase),
+                      onPressed: status.isActive
+                          ? null
+                          : () => unawaited(widget.syncService!.syncNow()),
+                      icon: status.isActive
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(_syncIcon(status.phase)),
+                    );
+                  },
+                ),
               IconButton(
                 tooltip: 'Shop Settings',
                 icon: const Icon(Icons.settings_outlined),
@@ -68,6 +100,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                       builder: (_) => SettingsScreen(
                         shopId: widget.shopId,
                         initialSettings: settings,
+                        isAdministrator: widget.isAdministrator,
                       ),
                     ),
                   );
@@ -256,4 +289,22 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       },
     );
   }
+
+  static String _syncLabel(SyncStatusPhase phase) => switch (phase) {
+    SyncStatusPhase.offline => 'Sync is offline',
+    SyncStatusPhase.discovering => 'Finding another device',
+    SyncStatusPhase.connecting => 'Connecting to another device',
+    SyncStatusPhase.authenticating => 'Securing the connection',
+    SyncStatusPhase.synchronizing => 'Syncing shop records',
+    SyncStatusPhase.upToDate => 'Shop records are up to date',
+    SyncStatusPhase.waitingForPeer => 'Waiting for an approved device',
+    SyncStatusPhase.error => 'Sync failed; tap to retry',
+  };
+
+  static IconData _syncIcon(SyncStatusPhase phase) => switch (phase) {
+    SyncStatusPhase.offline => Icons.cloud_off_outlined,
+    SyncStatusPhase.error => Icons.sync_problem,
+    SyncStatusPhase.waitingForPeer => Icons.devices_other,
+    _ => Icons.sync,
+  };
 }

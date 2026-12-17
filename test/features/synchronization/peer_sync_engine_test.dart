@@ -172,6 +172,23 @@ void main() {
     expect(result.isSuccessful, isFalse);
     expect(result.error, isA<SyncProtocolException>());
   });
+
+  test('a rejected event remains pending on its source device', () async {
+    final env = await _SyncEnv.create();
+    final event = _customerCreatedEvent(
+      eventId: 'event-rejected',
+      deviceId: 'device-a',
+      sequence: 1,
+      name: 'Rejected Store',
+    );
+    env.ledgerA.seed(event);
+    env.ledgerB.forcedOutcome = EventApplicationOutcome.rejected;
+
+    final results = await env.runSession();
+
+    expect(results.a.isSuccessful, isFalse);
+    expect(env.ledgerA.acked(event.eventId), isFalse);
+  });
 }
 
 /// A self-contained two-device test harness using real cryptography and an
@@ -206,10 +223,7 @@ class _SyncEnv {
     final keyManagerB = CryptoKeyManager(storeB);
     // Share one shop data key so encrypted bodies decrypt on both devices.
     final sharedKey = await keyManagerA.getOrCreateShopDataKey(shopId);
-    await storeB.write(
-      'khata.crypto.shop.$shopId',
-      base64Encode(sharedKey),
-    );
+    await storeB.write('khata.crypto.shop.$shopId', base64Encode(sharedKey));
     final publicKeyA = await keyManagerA.currentEd25519PublicKey();
     final publicKeyB = await keyManagerB.currentEd25519PublicKey();
 
@@ -283,6 +297,7 @@ class _MemoryLedger implements EventLedgerRepository {
   /// When true, [deviceSequenceCheckpoints] reports no progress, simulating a
   /// device whose checkpoint index was lost while its events remain applied.
   bool reportEmptyCheckpoints = false;
+  EventApplicationOutcome? forcedOutcome;
 
   void seed(SyncEvent event) {
     _events[event.eventId] = event;
@@ -335,15 +350,16 @@ class _MemoryLedger implements EventLedgerRepository {
     int afterSequence, {
     int limit = 100,
   }) async {
-    final result = _events.values
-        .where(
-          (event) =>
-              event.shopId == shopId &&
-              event.deviceId == deviceId &&
-              event.sequence > afterSequence,
-        )
-        .toList()
-      ..sort((a, b) => a.sequence.compareTo(b.sequence));
+    final result =
+        _events.values
+            .where(
+              (event) =>
+                  event.shopId == shopId &&
+                  event.deviceId == deviceId &&
+                  event.sequence > afterSequence,
+            )
+            .toList()
+          ..sort((a, b) => a.sequence.compareTo(b.sequence));
     return result.take(limit).toList();
   }
 
@@ -392,6 +408,8 @@ class _MemoryLedger implements EventLedgerRepository {
     String shopId,
     String rawEventJson,
   ) async {
+    final forcedOutcome = this.forcedOutcome;
+    if (forcedOutcome != null) return forcedOutcome;
     final event = SyncEvent.fromJson(
       Map<String, Object?>.from(jsonDecode(rawEventJson) as Map),
     );

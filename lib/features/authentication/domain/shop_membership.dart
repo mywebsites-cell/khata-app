@@ -24,6 +24,7 @@ class ShopMember {
     required this.role,
     required this.status,
     required this.createdAt,
+    this.displayName,
     this.revokedAt,
   });
 
@@ -31,5 +32,6 @@ class ShopMember {
   final ShopMembershipRole role;
   final ShopMembershipStatus status;
   final DateTime createdAt;
+  final String? displayName;
   final DateTime? revokedAt;
 }

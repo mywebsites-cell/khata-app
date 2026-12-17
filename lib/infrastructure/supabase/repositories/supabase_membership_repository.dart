@@ -42,23 +42,27 @@ class SupabaseMembershipRepository implements MembershipRepository {
             'Invalid member list response.',
           );
         }
-        return rows.map((raw) {
-          final map = Map<String, dynamic>.from(raw as Map);
-          return ShopMember(
-            userId: map['user_id'] as String,
-            role: map['role'] == 'administrator'
-                ? ShopMembershipRole.administrator
-                : ShopMembershipRole.member,
-            status: map['status'] == 'active'
-                ? ShopMembershipStatus.active
-                : _membershipStatus(map['status'] as String?),
-            createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ??
-                DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-            revokedAt: map['revoked_at'] == null
-                ? null
-                : DateTime.tryParse(map['revoked_at'] as String),
-          );
-        }).toList(growable: false);
+        return rows
+            .map((raw) {
+              final map = Map<String, dynamic>.from(raw as Map);
+              return ShopMember(
+                userId: map['user_id'] as String,
+                role: map['role'] == 'administrator'
+                    ? ShopMembershipRole.administrator
+                    : ShopMembershipRole.member,
+                status: map['status'] == 'active'
+                    ? ShopMembershipStatus.active
+                    : _membershipStatus(map['status'] as String?),
+                createdAt:
+                    DateTime.tryParse(map['created_at'] as String? ?? '') ??
+                    DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+                displayName: map['display_name'] as String?,
+                revokedAt: map['revoked_at'] == null
+                    ? null
+                    : DateTime.tryParse(map['revoked_at'] as String),
+              );
+            })
+            .toList(growable: false);
       },
     );
   }

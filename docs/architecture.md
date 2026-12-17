@@ -1,10 +1,10 @@
 # Khata Application Architecture
 
-## Phase 3 architecture
+## Current architecture
 
 The existing Flutter app now uses local SQLite (through Drift) for operational shop data. Supabase Auth remains active, and Supabase PostgreSQL/Storage are used by an explicit first-run/resume bootstrap adapter to import existing records and images. Ordinary customer, transaction, settings and attachment operations go through local repositories.
 
-Phase 3 adds an append-only local event ledger, atomic local mutation capture, a durable outbox, baseline metadata, and a validated event application pipeline. No event transport, QR onboarding, individual member identity, device key management, peer-to-peer synchronization, or end-to-end encryption is implemented. Events remain on the device until a later phase supplies transport. Do not treat this as a multi-device production cutover.
+Operational changes are captured in an append-only local event ledger and durable outbox. Individual user accounts join the same shop through administrator-created QR invitations. Approved devices exchange encrypted events and attachment chunks over WebRTC; Supabase hosts membership, device approval, public/wrapped key exchange, and signaling, not the durable store for peer-synced business changes.
 
 ## Dependency direction
 
@@ -19,15 +19,18 @@ Local Drift repositories <---- Supabase bootstrap remote data source
         |
         v
 Atomic event capture -> immutable ledger/outbox -> event application
-        |                                                    |
-        v                                                    v
-Private SQLite + local files                   Materialized SQLite projections
+        |                                                    ^
+        v                                                    |
+Encrypted WebRTC peer transport <---- Supabase Realtime signaling
+        |
+        v
+Private SQLite + local files on each approved device
 
 Supabase AuthRepository remains the authentication adapter.
 Supabase PostgreSQL/Storage are read only by the explicit bootstrap adapter.
 ```
 
-`lib/main.dart` initializes Supabase Auth and opens the shared local database. `lib/app/app_dependencies.dart` binds feature repository contracts to local implementations and provides `LocalShopBootstrapService` with `SupabaseShopBootstrapRemoteDataSource`. The UI continues to depend on feature contracts, not on Drift or Supabase query APIs.
+`lib/main.dart` initializes Supabase Auth, opens the local database, performs device/key onboarding, and starts a per-shop `SyncService` for ready devices. `lib/app/app_dependencies.dart` binds feature repository contracts to local implementations and provides the bootstrap, membership, invitation, trusted-device, key-exchange, signaling, and peer-transport services. The UI continues to depend on feature contracts, not on Drift or raw SQL.
 
 ## Local data model
 
@@ -69,26 +72,24 @@ Money uses integer minor units and respects PostgreSQL `numeric(14,2)` bounds. B
 
 ## Bootstrap and readiness gate
 
-After authentication, `_ShopBootstrapGate` invokes `ShopBootstrapService`. The service initializes the local shop, imports settings, customers, then entries in stable ID order, stores page progress transactionally, downloads photos/receipts into private local files, and checks customer balances. Existing stable IDs are preserved. A local record marked as changed is not overwritten; newer local customer records also take precedence.
+After authentication, `_MembershipGate` lets the user create or join a shop. `_ShopBootstrapGate` registers the installation, publishes its public keys, ensures the device is approved and has the shop key, then invokes `ShopBootstrapService` to import any existing remote settings/customers/entries. Once ready, `SyncService` listens for offers and periodically attempts peer synchronization while the app is running. Existing stable IDs are preserved during bootstrap.
 
-Network/storage interruption leaves the import incomplete and resumable. The gate offers retry and an explicit continue-with-local-data choice that warns the user the import may be incomplete. A paginated import is not a remote snapshot: concurrent server changes can race with the import. Reconciliation belongs to a later synchronization phase.
+Network/storage interruption leaves the import incomplete and resumable. The gate offers retry and an explicit continue-with-local-data choice that warns the user the import may be incomplete. A paginated import is not a remote snapshot: concurrent server changes can race with the import.
 
 ## Security and privacy
 
-SQLite and attachment files are kept in the platform's private application-support area. SQLite is **not application-encrypted**; protection depends on the operating system's device encryption and sandbox. No encryption key is hard-coded or claimed. The bootstrap adapter uses the user's authenticated Supabase client, filters by account ID, validates returned ownership fields, and relies on the existing server authorization/RLS. No service-role key is used.
+SQLite and attachment files are kept in the platform's private application-support area. SQLite is **not application-encrypted**; protection depends on the operating system's device encryption and sandbox. Peer payloads use AES-GCM and Ed25519 authentication; the shop key is wrapped to approved device keys. Supabase signaling carries SDP/ICE metadata only. The bootstrap adapter uses the authenticated client, filters by shop ID, validates returned ownership fields, and relies on server authorization/RLS. No service-role key is used.
 
 No Supabase schema, RLS policy, Storage bucket, credential, or production data was changed for Phases 2 or 3. This was not a live-backend authorization test.
 
 ## Event and conflict rules
 
-Events use a strict, versioned action payload schema and canonical SHA-256 integrity digest. The digest detects accidental/malformed changes; it is unkeyed and provides no authentication, signature, encryption, or protection against a malicious local database. The shared Supabase login does not identify an individual actor, so `actor_id` remains null rather than inventing a staff identity.
+Events use a strict, versioned action payload schema and canonical SHA-256 integrity digest. The digest detects accidental/malformed changes; the authenticated peer protocol supplies signatures and encryption. Individual user accounts distinguish members, while device IDs provide per-installation ordering.
 
 Financial records are appended as independent due/payment events; a void is a new event and tombstones the original entry while retaining its amount and history. Concurrent customer/settings edits use a deterministic entity-head order based on causal parent when available, otherwise stable device ID, sequence, and event ID. A void that conflicts with an unexpected entity head is quarantined rather than silently overwriting history.
 
 Bootstrap/import writes remain outside the operational event-capture transaction by design and are represented by a one-time baseline, not fabricated historical events. Every current supported operational write path is wrapped by `EventMutationCapture`; future business mutation features must use the same boundary.
 
-## Future phase seams and limits
+## Current limits and rollout gates
 
-The feature repository interfaces remain the stable UI boundary. Phase 3 provides durable events and processing metadata but does not send them anywhere. Pending and sent events survive restart and remain retryable until explicit acknowledgement. Attachments are represented by event-bound checksums; received attachments are stored and verified before deferred event effects can apply.
-
-Phase 4 must replace the temporary device identity and null actor with authenticated member/device identity and authorization. Phase 5 must add encryption/key handling; Phase 6 must add anti-entropy and peer transport. Until then, the event log is local-only, SQLite and local files are not application-encrypted, and SHA-256 must not be treated as a security signature.
+Peer sync requires two approved devices to be online together with the app in the foreground. Background delivery is not guaranteed. The current WebRTC configuration has STUN but no TURN relay, so some carrier/firewall/NAT combinations will fail. Supabase is not a durable event backup: losing all devices that hold a shop's event history or key can make records unrecoverable. Revocation prevents future authorized sync but cannot erase data already copied to a device. Apply migration `0006_device_onboarding.sql` before testing these flows on staging, then complete the two-device checklist in `docs/multi-device-sync-runbook.md` before production use.

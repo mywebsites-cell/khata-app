@@ -57,7 +57,9 @@ class ShopInvitation {
   final int maxUses;
   final DateTime? revokedAt;
 
-  bool get isUsable => status == ShopInvitationStatus.pending;
+  bool get isUsable =>
+      status == ShopInvitationStatus.pending &&
+      expiresAt.isAfter(DateTime.now().toUtc());
 }
 
 class CreatedInvitation {

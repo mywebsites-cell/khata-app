@@ -39,9 +39,7 @@ class SupabaseKeyExchangeRepository implements KeyExchangeRepository {
   }
 
   @override
-  Future<Map<String, DevicePublicKeys>> fetchApprovedDeviceKeys(
-    String shopId,
-  ) {
+  Future<Map<String, DevicePublicKeys>> fetchApprovedDeviceKeys(String shopId) {
     return SupabaseErrorMapper.protect<Map<String, DevicePublicKeys>>(
       operation: 'key_exchange.fetch_approved_keys',
       fallbackMessage: 'Unable to fetch peer device keys.',
@@ -97,18 +95,20 @@ class SupabaseKeyExchangeRepository implements KeyExchangeRepository {
             'Invalid key wrap response.',
           );
         }
-        return rows.map((raw) {
-          final map = Map<String, dynamic>.from(raw as Map);
-          final encoded = map['wrapped_key'] as String;
-          final material = WrappedKeyMaterial.fromJson(
-            Map<String, Object?>.from(jsonDecode(encoded) as Map),
-          );
-          return ReceivedKeyWrap(
-            id: map['id'] as String,
-            fromDeviceId: map['from_device_id'] as String? ?? '',
-            material: material,
-          );
-        }).toList(growable: false);
+        return rows
+            .map((raw) {
+              final map = Map<String, dynamic>.from(raw as Map);
+              final encoded = map['wrapped_key'] as String;
+              final material = WrappedKeyMaterial.fromJson(
+                Map<String, Object?>.from(jsonDecode(encoded) as Map),
+              );
+              return ReceivedKeyWrap(
+                id: map['id'] as String,
+                fromDeviceId: map['from_device_id'] as String? ?? '',
+                material: material,
+              );
+            })
+            .toList(growable: false);
       },
     );
   }
@@ -139,6 +139,7 @@ class SupabaseKeyExchangeRepository implements KeyExchangeRepository {
   @override
   Future<void> submitDevicePublicKeys({
     required String shopId,
+    required String deviceId,
     required DevicePublicKeys keys,
   }) {
     return SupabaseErrorMapper.protect<void>(
@@ -150,6 +151,7 @@ class SupabaseKeyExchangeRepository implements KeyExchangeRepository {
           'submit_device_public_keys',
           params: {
             'p_shop_id': shopId,
+            'p_device_id': deviceId,
             'p_x25519_public_key': keys.x25519PublicKey,
             'p_ed25519_public_key': keys.ed25519PublicKey,
           },

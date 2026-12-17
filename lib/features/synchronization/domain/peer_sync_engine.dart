@@ -120,9 +120,10 @@ class PeerSyncEngine {
         return _result(SyncSessionPhase.failed, error: _failure);
       }
       if (!_authenticated) {
-        return _result(SyncSessionPhase.failed, error: const SyncProtocolException(
-          'handshake did not complete',
-        ));
+        return _result(
+          SyncSessionPhase.failed,
+          error: const SyncProtocolException('handshake did not complete'),
+        );
       }
       return _result(SyncSessionPhase.upToDate);
     } on SyncProtocolException catch (error) {
@@ -190,9 +191,7 @@ class PeerSyncEngine {
     }
   }
 
-  Future<DecodedSyncMessage?> _nextMessage([
-    Duration? timeout,
-  ]) async {
+  Future<DecodedSyncMessage?> _nextMessage([Duration? timeout]) async {
     if (_queue.isNotEmpty) return _queue.removeFirst();
     if (_transportClosed || _failure != null) return null;
     final completer = Completer<DecodedSyncMessage>();
@@ -320,12 +319,16 @@ class PeerSyncEngine {
   Future<void> _handleSyncRequest(DecodedSyncMessage decoded) async {
     final raw = decoded.body['checkpoints'];
     final peerCheckpoints = raw is Map
-        ? raw.map((key, value) => MapEntry(key.toString(), value is int ? value : 0))
+        ? raw.map(
+            (key, value) => MapEntry(key.toString(), value is int ? value : 0),
+          )
         : <String, int>{};
     await _respondWithMissingEvents(peerCheckpoints);
   }
 
-  Future<void> _respondWithMissingEvents(Map<String, int> peerCheckpoints) async {
+  Future<void> _respondWithMissingEvents(
+    Map<String, int> peerCheckpoints,
+  ) async {
     final myCheckpoints = await ledger.deviceSequenceCheckpoints(shopId);
     for (final deviceId in myCheckpoints.keys) {
       var after = peerCheckpoints[deviceId] ?? 0;
@@ -375,7 +378,11 @@ class PeerSyncEngine {
         eventId: event.eventId,
         attachmentId: attachmentId,
       );
-      if (bytes == null || bytes.isEmpty) continue;
+      if (bytes == null || bytes.isEmpty) {
+        throw const SyncProtocolException(
+          'a saved event attachment is missing',
+        );
+      }
       final contentType = event.payload['attachment_content_type'] as String;
       final sha256 = event.payload['attachment_sha256'] as String;
       await _sendAttachmentChunks(
@@ -430,7 +437,9 @@ class PeerSyncEngine {
     }
     final outcomes = <String, String>{};
     for (final raw in rawEvents) {
-      if (raw is! String) continue;
+      if (raw is! String) {
+        throw const SyncProtocolException('invalid event envelope');
+      }
       _receivedCount++;
       final outcome = await ledger.receiveEventJson(shopId, raw);
       outcomes[_eventIdFromJson(raw)] = outcome.name;
@@ -462,14 +471,28 @@ class PeerSyncEngine {
 
   Future<void> _handleEventAck(DecodedSyncMessage decoded) async {
     final raw = decoded.body['outcomes'];
-    if (raw is! Map) return;
+    if (raw is! Map) {
+      throw const SyncProtocolException('invalid event acknowledgement');
+    }
     for (final entry in raw.entries) {
       final eventId = entry.key.toString();
       if (!_sentEventIds.contains(eventId)) continue;
-      try {
-        await ledger.acknowledge(shopId, eventId);
-      } catch (_) {
-        // Already acknowledged by another peer or not in a deliverable state.
+      switch (entry.value) {
+        case 'applied':
+        case 'duplicate':
+          await ledger.acknowledge(shopId, eventId);
+          break;
+        case 'deferred':
+          break;
+        case 'rejected':
+        case 'quarantined':
+          throw const SyncProtocolException(
+            'peer rejected a synchronized event',
+          );
+        default:
+          throw const SyncProtocolException(
+            'invalid event acknowledgement outcome',
+          );
       }
     }
   }

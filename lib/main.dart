@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app_dependencies.dart';
 import 'screens/customer_list_screen.dart';
+import 'screens/join_shop_screen.dart';
 import 'screens/login_screen.dart';
 import 'features/account/domain/shop_bootstrap_service.dart';
 import 'features/authentication/domain/auth_identity.dart';
@@ -12,6 +14,10 @@ import 'features/authentication/domain/auth_repository.dart';
 import 'features/authentication/domain/membership_repository.dart';
 import 'features/authentication/domain/shop_membership.dart';
 import 'features/synchronization/domain/device_identity_repository.dart';
+import 'features/synchronization/domain/shop_device_setup_service.dart';
+import 'features/synchronization/domain/key_exchange_repository.dart';
+import 'features/synchronization/domain/shop_key_manager.dart';
+import 'features/synchronization/domain/sync_service.dart';
 import 'features/synchronization/domain/trusted_device_repository.dart';
 import 'shared/widgets/async_error_view.dart';
 import 'infrastructure/local_database/khata_database.dart';
@@ -55,6 +61,16 @@ class KhataApp extends StatelessWidget {
   }
 }
 
+class _ShopStartupResult {
+  const _ShopStartupResult({
+    required this.deviceSetup,
+    required this.bootstrap,
+  });
+
+  final ShopDeviceSetupResult deviceSetup;
+  final ShopBootstrapResult bootstrap;
+}
+
 class _AuthGate extends StatelessWidget {
   const _AuthGate();
 
@@ -94,6 +110,7 @@ class _MembershipGate extends StatefulWidget {
 class _MembershipGateState extends State<_MembershipGate> {
   late Future<List<ShopMembership>> _memberships;
   String? _selectedShopId;
+  bool _selectedShopIsAdministrator = false;
 
   @override
   void didChangeDependencies() {
@@ -133,10 +150,25 @@ class _MembershipGateState extends State<_MembershipGate> {
     });
   }
 
+  Future<void> _joinShop() async {
+    final joined = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const JoinShopScreen()),
+    );
+    if (!mounted || joined != true) return;
+    setState(() {
+      _selectedShopId = null;
+      _memberships = context.read<MembershipRepository>().listMyShops();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_selectedShopId != null) {
-      return _ShopBootstrapGate(accountId: _selectedShopId!);
+      return _ShopBootstrapGate(
+        accountId: _selectedShopId!,
+        isAdministrator: _selectedShopIsAdministrator,
+      );
     }
     return FutureBuilder<List<ShopMembership>>(
       future: _memberships,
@@ -162,7 +194,11 @@ class _MembershipGateState extends State<_MembershipGate> {
         if (memberships.length == 1) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
-              setState(() => _selectedShopId = memberships.single.shopId);
+              setState(() {
+                _selectedShopId = memberships.single.shopId;
+                _selectedShopIsAdministrator =
+                    memberships.single.isAdministrator;
+              });
             }
           });
           return const Scaffold(
@@ -171,7 +207,16 @@ class _MembershipGateState extends State<_MembershipGate> {
         }
         if (memberships.isEmpty) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Shop Khata')),
+            appBar: AppBar(
+              title: const Text('Shop Khata'),
+              actions: [
+                IconButton(
+                  tooltip: 'Sign Out',
+                  onPressed: () => context.read<AuthRepository>().signOut(),
+                  icon: const Icon(Icons.logout),
+                ),
+              ],
+            ),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -187,6 +232,12 @@ class _MembershipGateState extends State<_MembershipGate> {
                       onPressed: _createShop,
                       child: const Text('Create My Shop'),
                     ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _joinShop,
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('Join a Shop'),
+                    ),
                   ],
                 ),
               ),
@@ -197,6 +248,11 @@ class _MembershipGateState extends State<_MembershipGate> {
           appBar: AppBar(
             title: const Text('Choose a shop'),
             actions: [
+              IconButton(
+                tooltip: 'Join a shop',
+                onPressed: _joinShop,
+                icon: const Icon(Icons.qr_code_scanner),
+              ),
               IconButton(
                 tooltip: 'Sign Out',
                 onPressed: () => context.read<AuthRepository>().signOut(),
@@ -216,7 +272,10 @@ class _MembershipGateState extends State<_MembershipGate> {
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
-                  setState(() => _selectedShopId = membership.shopId);
+                  setState(() {
+                    _selectedShopId = membership.shopId;
+                    _selectedShopIsAdministrator = membership.isAdministrator;
+                  });
                 },
               );
             },
@@ -228,18 +287,26 @@ class _MembershipGateState extends State<_MembershipGate> {
 }
 
 class _ShopBootstrapGate extends StatefulWidget {
-  const _ShopBootstrapGate({required this.accountId});
+  const _ShopBootstrapGate({
+    required this.accountId,
+    required this.isAdministrator,
+  });
 
   final String accountId;
+  final bool isAdministrator;
 
   @override
   State<_ShopBootstrapGate> createState() => _ShopBootstrapGateState();
 }
 
-class _ShopBootstrapGateState extends State<_ShopBootstrapGate> {
-  late Future<ShopBootstrapResult> _bootstrap;
+class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
+    with WidgetsBindingObserver {
+  late Future<_ShopStartupResult> _bootstrap;
   bool _continueWithLocalData = false;
   bool _started = false;
+  Timer? _readinessTimer;
+  SyncService? _syncService;
+  ShopDeviceSetupResult? _deviceSetup;
 
   @override
   void didChangeDependencies() {
@@ -263,18 +330,43 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate> {
     _bootstrap = _registerAndBootstrap();
   }
 
-  Future<ShopBootstrapResult> _registerAndBootstrap() async {
-    final deviceIdentity = context.read<DeviceIdentityRepository>();
-    final trustedDevices = context.read<TrustedDeviceRepository>();
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _syncService != null) {
+      unawaited(_syncService!.syncNow());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _readinessTimer?.cancel();
+    final syncService = _syncService;
+    if (syncService != null) unawaited(syncService.stop());
+    super.dispose();
+  }
+
+  Future<_ShopStartupResult> _registerAndBootstrap() async {
     final bootstrapService = context.read<ShopBootstrapService>();
-    final identity = await deviceIdentity.loadOrCreateIdentity();
-    await trustedDevices.register(
-      shopId: widget.accountId,
-      deviceId: identity.id,
-      displayName: identity.displayName,
-      platform: defaultTargetPlatform.name,
+    final setupService = ShopDeviceSetupService(
+      deviceIdentityRepository: context.read<DeviceIdentityRepository>(),
+      trustedDeviceRepository: context.read<TrustedDeviceRepository>(),
+      keyExchangeRepository: context.read<KeyExchangeRepository>(),
+      shopKeyManager: context.read<ShopKeyManager>(),
     );
-    return bootstrapService.bootstrap(widget.accountId);
+    final deviceSetup = await setupService.prepare(
+      shopId: widget.accountId,
+      isAdministrator: widget.isAdministrator,
+    );
+    if (mounted) setState(() => _deviceSetup = deviceSetup);
+    final bootstrap = await bootstrapService.bootstrap(widget.accountId);
+    return _ShopStartupResult(deviceSetup: deviceSetup, bootstrap: bootstrap);
   }
 
   void _retry() {
@@ -283,15 +375,34 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_continueWithLocalData) {
-      return CustomerListScreen(shopId: widget.accountId);
+    final deviceSetup = _deviceSetup;
+    if (_continueWithLocalData &&
+        deviceSetup?.readiness == ShopDeviceReadiness.ready) {
+      _startSyncService(deviceSetup!.device.id);
+      return _buildCustomerList();
     }
 
-    return FutureBuilder<ShopBootstrapResult>(
+    return FutureBuilder<_ShopStartupResult>(
       future: _bootstrap,
       builder: (context, snapshot) {
-        if (snapshot.hasData && snapshot.data!.isComplete) {
-          return CustomerListScreen(shopId: widget.accountId);
+        final startup = snapshot.data;
+        if (startup != null) {
+          final readiness = startup.deviceSetup.readiness;
+          if (readiness == ShopDeviceReadiness.ready) {
+            _readinessTimer?.cancel();
+            _startSyncService(startup.deviceSetup.device.id);
+            if (startup.bootstrap.isComplete || _continueWithLocalData) {
+              return _buildCustomerList();
+            }
+          } else {
+            _scheduleReadinessRefresh();
+            return _buildDeviceWaiting(readiness);
+          }
+        }
+        if (snapshot.hasData && snapshot.data!.bootstrap.isComplete) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         if (snapshot.hasError) {
           return _buildIncomplete(
@@ -302,7 +413,8 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate> {
         if (snapshot.hasData) {
           return _buildIncomplete(
             message:
-                snapshot.data!.message ?? 'Shop data import is not complete.',
+                snapshot.data!.bootstrap.message ??
+                'Shop data import is not complete.',
           );
         }
         return const Scaffold(
@@ -320,6 +432,71 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate> {
       },
     );
   }
+
+  void _startSyncService(String deviceId) {
+    if (_syncService != null) return;
+    _syncService = context.read<SyncServiceFactory>()(
+      shopId: widget.accountId,
+      deviceId: deviceId,
+    );
+    unawaited(_syncService!.start());
+  }
+
+  void _scheduleReadinessRefresh() {
+    _readinessTimer ??= Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted) return;
+      setState(_startBootstrap);
+    });
+  }
+
+  Widget _buildDeviceWaiting(ShopDeviceReadiness readiness) {
+    final message = switch (readiness) {
+      ShopDeviceReadiness.ready => 'This device is ready to sync.',
+      ShopDeviceReadiness.awaitingApproval =>
+        'Waiting for the shop administrator to approve this device.',
+      ShopDeviceReadiness.awaitingEncryptionKey =>
+        'This device is approved. Waiting for the administrator to share the shop encryption key.',
+      ShopDeviceReadiness.revoked =>
+        'Access from this device was revoked. Ask the administrator for help.',
+    };
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Preparing this device'),
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: () => context.read<AuthRepository>().signOut(),
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.sync_lock, size: 44),
+              const SizedBox(height: 16),
+              Text(message, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () => setState(_startBootstrap),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Check again'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCustomerList() => CustomerListScreen(
+    shopId: widget.accountId,
+    isAdministrator: widget.isAdministrator,
+    syncService: _syncService,
+  );
 
   Widget _buildIncomplete({Object? error, required String message}) {
     return Scaffold(

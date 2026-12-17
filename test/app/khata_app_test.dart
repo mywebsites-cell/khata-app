@@ -9,6 +9,7 @@ import 'package:khata_app/features/synchronization/domain/device_identity.dart';
 import 'package:khata_app/features/synchronization/domain/device_identity_repository.dart';
 import 'package:khata_app/features/synchronization/domain/event_ledger_repository.dart';
 import 'package:khata_app/features/synchronization/domain/sync_event.dart';
+import 'package:khata_app/features/synchronization/domain/sync_service.dart';
 import 'package:khata_app/features/synchronization/domain/trusted_device.dart';
 import 'package:khata_app/features/synchronization/domain/trusted_device_repository.dart';
 import 'package:khata_app/features/attachments/domain/attachment_payload.dart';
@@ -45,6 +46,11 @@ void main() {
       createdAt: now,
       updatedAt: now,
     );
+    final eventLedger = _FakeEventLedgerRepository();
+    final keyExchange = _FakeKeyExchangeRepository();
+    final shopKeyManager = _FakeShopKeyManager();
+    final coordination = _FakeRemoteCoordinationService();
+    final transportFactory = _FakePeerTransportFactory();
     final dependencies = AppDependencies(
       authRepository: _FakeAuthRepository(),
       accountRepository: _FakeAccountRepository(),
@@ -54,16 +60,24 @@ void main() {
       transactionRepository: _FakeTransactionRepository(now),
       shopBootstrapService: _FakeShopBootstrapService(),
       deviceIdentityRepository: _FakeDeviceIdentityRepository(),
-      eventLedgerRepository: _FakeEventLedgerRepository(),
+      eventLedgerRepository: eventLedger,
       membershipRepository: _FakeMembershipRepository(),
       trustedDeviceRepository: _FakeTrustedDeviceRepository(),
       invitationRepository: _FakeInvitationRepository(),
-      keyExchangeRepository: _FakeKeyExchangeRepository(),
-      shopKeyManager: _FakeShopKeyManager(),
-      remoteCoordinationService: _FakeRemoteCoordinationService(),
-      peerTransportFactory: _FakePeerTransportFactory(),
+      keyExchangeRepository: keyExchange,
+      shopKeyManager: shopKeyManager,
+      remoteCoordinationService: coordination,
+      peerTransportFactory: transportFactory,
       syncServiceFactory: ({required String shopId, required String deviceId}) {
-        throw UnimplementedError();
+        return SyncService(
+          shopId: shopId,
+          deviceId: deviceId,
+          ledger: eventLedger,
+          keyManager: shopKeyManager,
+          keyExchangeRepository: keyExchange,
+          coordination: coordination,
+          transportFactory: transportFactory,
+        );
       },
     );
 
@@ -184,7 +198,15 @@ class _FakeTrustedDeviceRepository implements TrustedDeviceRepository {
   Future<void> approve({required String deviceRegistrationId}) async {}
 
   @override
-  Future<List<TrustedDevice>> listDevices(String shopId) async => const [];
+  Future<List<TrustedDevice>> listDevices(String shopId) async => [
+    TrustedDevice(
+      registrationId: 'registration-1',
+      ownerUserId: 'account-1',
+      deviceId: 'device-1',
+      status: TrustedDeviceStatus.approved,
+      createdAt: DateTime.utc(2026),
+    ),
+  ];
 
   @override
   Future<String> register({
@@ -237,7 +259,8 @@ class _FakeKeyExchangeRepository implements KeyExchangeRepository {
   }) async => null;
 
   @override
-  Future<List<ReceivedKeyWrap>> fetchMyKeyWraps(String shopId) async => const [];
+  Future<List<ReceivedKeyWrap>> fetchMyKeyWraps(String shopId) async =>
+      const [];
 
   @override
   Future<void> publishKeyWrap({
@@ -249,6 +272,7 @@ class _FakeKeyExchangeRepository implements KeyExchangeRepository {
   @override
   Future<void> submitDevicePublicKeys({
     required String shopId,
+    required String deviceId,
     required DevicePublicKeys keys,
   }) async {}
 }
@@ -275,8 +299,7 @@ class _FakeShopKeyManager implements ShopKeyManager {
   }
 
   @override
-  Future<Uint8List> getOrCreateShopDataKey(String shopId) async =>
-      Uint8List(0);
+  Future<Uint8List> getOrCreateShopDataKey(String shopId) async => Uint8List(0);
 
   @override
   Future<bool> hasShopDataKey(String shopId) async => false;

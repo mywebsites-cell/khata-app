@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../features/synchronization/domain/coordination_signal.dart';
 import '../../features/synchronization/domain/peer_transport.dart';
 import '../../features/synchronization/domain/remote_coordination_service.dart';
@@ -11,6 +12,7 @@ import '../../features/synchronization/domain/sync_message_codec.dart';
 
 const _dataChannelLabel = 'khata-sync';
 const _connectionTimeout = Duration(seconds: 45);
+const _iceGatheringTimeout = Duration(seconds: 20);
 
 /// WebRTC DataChannel implementation of [PeerTransport].
 ///
@@ -209,50 +211,66 @@ class WebRtcPeerTransportFactory implements PeerTransportFactory {
     }
 
     late final WebRtcPeerTransport transport;
+    Future<void> waitForIceGathering() async {
+      if (await peerConnection.getIceGatheringState() ==
+          RTCIceGatheringState.RTCIceGatheringStateComplete) {
+        return;
+      }
+      final gatheringComplete = Completer<void>();
+      peerConnection.onIceGatheringState = (state) {
+        if (state == RTCIceGatheringState.RTCIceGatheringStateComplete &&
+            !gatheringComplete.isCompleted) {
+          gatheringComplete.complete();
+        }
+      };
+      try {
+        if (await peerConnection.getIceGatheringState() ==
+            RTCIceGatheringState.RTCIceGatheringStateComplete) {
+          return;
+        }
+        await gatheringComplete.future.timeout(_iceGatheringTimeout);
+      } finally {
+        peerConnection.onIceGatheringState = null;
+      }
+    }
 
-    peerConnection.onIceCandidate = (candidate) {
-      final serialized = candidate.candidate;
-      if (serialized == null || serialized.isEmpty) return;
-      _coordination.sendSignal(
-        CoordinationSignal(
-          shopId: shopId,
-          fromDeviceId: localDeviceId,
-          toDeviceId: remoteDeviceId,
-          type: 'ice',
-          sessionId: sessionId,
-          payload: {
-            'candidate': serialized,
-            'sdp_mid': candidate.sdpMid,
-            'sdp_mline_index': candidate.sdpMLineIndex,
-          },
-        ),
+    void failTransport(String operation, Object error, StackTrace stackTrace) {
+      AppLogger.error(
+        operation: operation,
+        error: error,
+        stackTrace: stackTrace,
       );
-    };
+      if (!transport._messages.isClosed) {
+        transport._messages.addError(error, stackTrace);
+      }
+      transport._setState(PeerTransportState.failed);
+    }
+
+    Future<void> handleSignal(CoordinationSignal signal) async {
+      if (signal.sessionId != sessionId) return;
+      if (signal.fromDeviceId != remoteDeviceId) return;
+      try {
+        if (isInitiator && signal.type == 'answer') {
+          await peerConnection.setRemoteDescription(
+            RTCSessionDescription(
+              signal.payload['sdp'] as String?,
+              signal.payload['type'] as String? ?? 'answer',
+            ),
+          );
+        }
+      } catch (error, stackTrace) {
+        failTransport('webrtc.receive_signal', error, stackTrace);
+      }
+    }
 
     final sub = _coordination
         .watchSignals(shopId: shopId, deviceId: localDeviceId)
-        .listen((signal) {
-      if (signal.sessionId != sessionId) return;
-      if (signal.fromDeviceId != remoteDeviceId) return;
-      if (signal.type == 'ice') {
-        final candidate = signal.payload['candidate'];
-        if (candidate is! String || candidate.isEmpty) return;
-        peerConnection.addCandidate(
-          RTCIceCandidate(
-            candidate,
-            signal.payload['sdp_mid'] as String?,
-            signal.payload['sdp_mline_index'] as int?,
-          ),
+        .listen(
+          (signal) => unawaited(handleSignal(signal)),
+          onError: (Object error, StackTrace stackTrace) {
+            failTransport('webrtc.watch_signals', error, stackTrace);
+          },
         );
-      } else if (isInitiator && signal.type == 'answer') {
-        peerConnection.setRemoteDescription(
-          RTCSessionDescription(
-            signal.payload['sdp'] as String?,
-            signal.payload['type'] as String? ?? 'answer',
-          ),
-        );
-      }
-    });
 
     transport = WebRtcPeerTransport._(peerConnection, sub, settle);
 
@@ -265,6 +283,11 @@ class WebRtcPeerTransportFactory implements PeerTransportFactory {
         transport._attachChannel(channel);
         final offer = await peerConnection.createOffer();
         await peerConnection.setLocalDescription(offer);
+        await waitForIceGathering();
+        final localDescription = await peerConnection.getLocalDescription();
+        if (localDescription?.sdp == null) {
+          throw StateError('WebRTC did not produce a local offer.');
+        }
         await _coordination.sendSignal(
           CoordinationSignal(
             shopId: shopId,
@@ -272,7 +295,10 @@ class WebRtcPeerTransportFactory implements PeerTransportFactory {
             toDeviceId: remoteDeviceId,
             type: 'offer',
             sessionId: sessionId,
-            payload: {'sdp': offer.sdp, 'type': offer.type},
+            payload: {
+              'sdp': localDescription!.sdp,
+              'type': localDescription.type,
+            },
           ),
         );
       } else {
@@ -285,6 +311,11 @@ class WebRtcPeerTransportFactory implements PeerTransportFactory {
         );
         final answer = await peerConnection.createAnswer();
         await peerConnection.setLocalDescription(answer);
+        await waitForIceGathering();
+        final localDescription = await peerConnection.getLocalDescription();
+        if (localDescription?.sdp == null) {
+          throw StateError('WebRTC did not produce a local answer.');
+        }
         await _coordination.sendSignal(
           CoordinationSignal(
             shopId: shopId,
@@ -292,7 +323,10 @@ class WebRtcPeerTransportFactory implements PeerTransportFactory {
             toDeviceId: remoteDeviceId,
             type: 'answer',
             sessionId: sessionId,
-            payload: {'sdp': answer.sdp, 'type': answer.type},
+            payload: {
+              'sdp': localDescription!.sdp,
+              'type': localDescription.type,
+            },
           ),
         );
       }

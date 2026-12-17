@@ -31,9 +31,11 @@ class SyncService {
     Uuid uuid = const Uuid(),
     Duration minBackoff = const Duration(seconds: 2),
     Duration maxBackoff = const Duration(minutes: 2),
+    Duration pollInterval = const Duration(seconds: 30),
   }) : _uuid = uuid,
        _minBackoff = minBackoff,
-       _maxBackoff = maxBackoff;
+       _maxBackoff = maxBackoff,
+       _pollInterval = pollInterval;
 
   final String shopId;
   final String deviceId;
@@ -45,11 +47,13 @@ class SyncService {
   final Uuid _uuid;
   final Duration _minBackoff;
   final Duration _maxBackoff;
+  final Duration _pollInterval;
 
   final _status = StreamController<SyncStatus>.broadcast();
   final _activeSessions = <String, Future<void>>{};
   StreamSubscription<CoordinationSignal>? _signalSub;
   Timer? _retryTimer;
+  Timer? _pollTimer;
   SyncStatus _current = SyncStatus.offline;
   int _attempt = 0;
   bool _stopped = false;
@@ -61,12 +65,20 @@ class SyncService {
 
   Future<void> start() async {
     if (_signalSub != null) return;
+    _stopped = false;
     _signalSub = coordination
         .watchSignals(shopId: shopId, deviceId: deviceId)
-        .listen(_onSignal, onError: (Object error) {
-      _setStatus(
-        _current.copyWith(phase: SyncStatusPhase.error, error: error),
-      );
+        .listen(
+          _onSignal,
+          onError: (Object error) {
+            _setStatus(
+              _current.copyWith(phase: SyncStatusPhase.error, error: error),
+            );
+          },
+        );
+    unawaited(syncNow());
+    _pollTimer = Timer.periodic(_pollInterval, (_) {
+      if (!_stopped) unawaited(syncNow());
     });
   }
 
@@ -74,6 +86,8 @@ class SyncService {
     _stopped = true;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _pollTimer?.cancel();
+    _pollTimer = null;
     await _signalSub?.cancel();
     _signalSub = null;
   }
@@ -82,21 +96,28 @@ class SyncService {
   Future<SyncSessionResult?> syncNow() async {
     if (_syncing) return null;
     _syncing = true;
-    _setStatus(const SyncStatus(
-      phase: SyncStatusPhase.discovering,
-      message: 'Looking for a peer device…',
-    ));
+    _setStatus(
+      const SyncStatus(
+        phase: SyncStatusPhase.discovering,
+        message: 'Looking for a peer device…',
+      ),
+    );
     try {
       final peers = await keyExchangeRepository.fetchApprovedDeviceKeys(shopId);
       final candidates = peers.entries
-          .where((entry) => entry.key != deviceId)
+          .where(
+            (entry) =>
+                entry.key != deviceId && deviceId.compareTo(entry.key) < 0,
+          )
           .toList(growable: false);
       if (candidates.isEmpty) {
         _attempt = 0;
-        _setStatus(const SyncStatus(
-          phase: SyncStatusPhase.waitingForPeer,
-          message: 'No approved peer devices yet.',
-        ));
+        _setStatus(
+          const SyncStatus(
+            phase: SyncStatusPhase.waitingForPeer,
+            message: 'No approved peer devices yet.',
+          ),
+        );
         return null;
       }
 
@@ -110,21 +131,25 @@ class SyncService {
         );
         if (result != null && result.isSuccessful) {
           _attempt = 0;
-          _setStatus(SyncStatus(
-            phase: SyncStatusPhase.upToDate,
-            message: 'Up to date',
-            lastSyncedAt: DateTime.now().toUtc(),
-          ));
+          _setStatus(
+            SyncStatus(
+              phase: SyncStatusPhase.upToDate,
+              message: 'Up to date',
+              lastSyncedAt: DateTime.now().toUtc(),
+            ),
+          );
           return result;
         }
         lastError = result?.error;
       }
       _attempt++;
-      _setStatus(SyncStatus(
-        phase: SyncStatusPhase.error,
-        message: 'Sync failed. Will retry shortly.',
-        error: lastError,
-      ));
+      _setStatus(
+        SyncStatus(
+          phase: SyncStatusPhase.error,
+          message: 'Sync failed. Will retry shortly.',
+          error: lastError,
+        ),
+      );
       _scheduleRetry();
       return null;
     } catch (error, stackTrace) {
@@ -134,11 +159,13 @@ class SyncService {
         stackTrace: stackTrace,
       );
       _attempt++;
-      _setStatus(SyncStatus(
-        phase: SyncStatusPhase.error,
-        message: 'Sync failed.',
-        error: error,
-      ));
+      _setStatus(
+        SyncStatus(
+          phase: SyncStatusPhase.error,
+          message: 'Sync failed.',
+          error: error,
+        ),
+      );
       _scheduleRetry();
       return null;
     } finally {
@@ -169,10 +196,12 @@ class SyncService {
     required String myPublicKey,
   }) async {
     final sessionId = _uuid.v4();
-    _setStatus(const SyncStatus(
-      phase: SyncStatusPhase.connecting,
-      message: 'Connecting to a peer…',
-    ));
+    _setStatus(
+      const SyncStatus(
+        phase: SyncStatusPhase.connecting,
+        message: 'Connecting to a peer…',
+      ),
+    );
     final engine = PeerSyncEngine(
       shopId: shopId,
       myDeviceId: deviceId,
@@ -191,18 +220,17 @@ class SyncService {
         remoteDeviceId: peerDeviceId,
         sessionId: sessionId,
       );
-      _setStatus(const SyncStatus(
-        phase: SyncStatusPhase.authenticating,
-        message: 'Securing connection…',
-      ));
+      _setStatus(
+        const SyncStatus(
+          phase: SyncStatusPhase.authenticating,
+          message: 'Securing connection…',
+        ),
+      );
       final result = await engine.run(transport);
       await transport.close();
       return result;
     } catch (error) {
-      return SyncSessionResult(
-        phase: SyncSessionPhase.failed,
-        error: error,
-      );
+      return SyncSessionResult(phase: SyncSessionPhase.failed, error: error);
     }
   }
 
@@ -239,24 +267,35 @@ class SyncService {
         isInitiator: false,
         sessionId: offer.sessionId!,
       );
-      _setStatus(const SyncStatus(
-        phase: SyncStatusPhase.synchronizing,
-        message: 'Receiving updates from a peer…',
-      ));
+      _setStatus(
+        const SyncStatus(
+          phase: SyncStatusPhase.synchronizing,
+          message: 'Receiving updates from a peer…',
+        ),
+      );
       final result = await engine.run(transport);
       await transport.close();
       if (result.isSuccessful) {
-        _setStatus(SyncStatus(
-          phase: SyncStatusPhase.upToDate,
-          message: 'Up to date',
-          lastSyncedAt: DateTime.now().toUtc(),
-        ));
+        _setStatus(
+          SyncStatus(
+            phase: SyncStatusPhase.upToDate,
+            message: 'Up to date',
+            lastSyncedAt: DateTime.now().toUtc(),
+          ),
+        );
       }
     } catch (error, stackTrace) {
       AppLogger.error(
         operation: 'sync.accept_offer',
         error: error,
         stackTrace: stackTrace,
+      );
+      _setStatus(
+        SyncStatus(
+          phase: SyncStatusPhase.error,
+          message: 'Sync failed while receiving updates.',
+          error: error,
+        ),
       );
     }
   }

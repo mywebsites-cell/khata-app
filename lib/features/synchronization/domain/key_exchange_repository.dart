@@ -18,6 +18,7 @@ class ReceivedKeyWrap {
 abstract interface class KeyExchangeRepository {
   Future<void> submitDevicePublicKeys({
     required String shopId,
+    required String deviceId,
     required DevicePublicKeys keys,
   });
 
@@ -29,9 +30,7 @@ abstract interface class KeyExchangeRepository {
   /// Public keys of every approved device in the shop, keyed by device id.
   ///
   /// Used by the sync engine to authenticate an inbound peer handshake.
-  Future<Map<String, DevicePublicKeys>> fetchApprovedDeviceKeys(
-    String shopId,
-  );
+  Future<Map<String, DevicePublicKeys>> fetchApprovedDeviceKeys(String shopId);
 
   Future<void> publishKeyWrap({
     required String shopId,

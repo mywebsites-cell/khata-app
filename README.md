@@ -28,9 +28,9 @@ Supabase project without changing the app's data model.
    use its public publishable key. Override with `SUPABASE_URL` and
    `SUPABASE_PUBLISHABLE_KEY` dart-defines when using another endpoint.
 5. Run `flutter run -d RZ8T40J1HNP` for the connected SM A135F
-   (use `flutter devices` if the device ID changes).
-   Sign up once in the app, then use that same shop account on the brothers'
-   devices. Local email confirmation is disabled for development.
+   (use `flutter devices` if the device ID changes). Each brother uses an
+   individual account; the shop administrator creates an invitation for the
+   other account to join the same shop.
 
 For an Android emulator, override the URL with
 `--dart-define=SUPABASE_URL=http://10.0.2.2:54321`. For a physical phone on
@@ -45,38 +45,55 @@ database data; `supabase db reset` reapplies migrations but resets local data.
 - [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
   creates the tables, row-level security, atomic balance RPCs, Realtime setup,
   and the `photos` Storage bucket.
-- Row-level security scopes records to active shop memberships. The shop
-  administrator can invite brothers to access the shared ledger with their own
-  sign-in.
+- Row-level security scopes membership, device approval, key exchange, and
+  signaling to active shop members and approved devices.
 - Entry creation/deletion and balance updates run in database functions so
   each record and its balance change happen atomically.
-- The `photos` bucket is public so customer and receipt images can be displayed
-  by URL. Anyone with an image URL can view it; avoid uploading sensitive
-  documents.
+- Shop changes and attachment bytes are held in each device's local database
+  and exchanged directly between approved devices using end-to-end encryption.
+  Supabase coordinates invitations, membership, device trust, key wrapping,
+  and WebRTC signaling; it is not the durable store for peer-synced changes.
+- The legacy `photos` bucket is public so previously uploaded images can be
+  imported by URL. Anyone with an image URL can view it; avoid uploading
+  sensitive documents.
 - WhatsApp reminders open a prefilled `wa.me` message for the user to send;
   WhatsApp does not send automatically.
 
 ## Architecture
 
-Phase 1 keeps Supabase as the active data source while routing application
-operations through feature repository contracts. SQLite, offline writes, and
-peer-to-peer synchronization are not implemented yet.
+The app uses a local SQLite ledger and an encrypted, peer-to-peer event
+protocol. Devices retain offline changes and exchange them when approved peers
+are both online with the app open. Android/iOS background delivery and a TURN
+relay are not configured, so peers may need to be on a network that permits
+direct WebRTC connections. See the [multi-device test and operations
+guide](docs/multi-device-sync-runbook.md) before using staging.
 
 - [Architecture overview](docs/architecture.md)
 - [Current system map](docs/current-system-map.md)
 - [Repository contracts](docs/repository-contracts.md)
 - [Supabase dependencies](docs/supabase-dependencies.md)
-- [Phase 1 completion report](docs/phase-1-completion-report.md)
 
 ## Staging and downloads
 
-The staging backend is the hosted Supabase project `spqrzernyxnqjodfvcsw`.
-Migrations `0001` through `0005` have been applied. Supabase provides the
-database, authentication, file storage, and realtime APIs; the app does not
-currently need a separate Render service.
+The staging coordination backend is the hosted Supabase project
+`spqrzernyxnqjodfvcsw`. Migrations `0001` through `0005` have been applied;
+apply `0006_device_onboarding.sql` before testing shop invitations and device
+sync. Supabase provides authentication, membership, key exchange, and
+Realtime signaling; the app does not need a separate Render service.
 
-To apply future migrations through the CLI, authenticate and link the project,
-then push the migration folder:
+Migrations are applied automatically by the
+[`deploy-supabase`](.github/workflows/deploy-supabase.yml) GitHub Actions
+workflow whenever a file under `supabase/migrations/` is pushed to `main`.
+Configure these repository secrets first (Settings → Secrets and variables →
+Actions):
+
+- `SUPABASE_ACCESS_TOKEN` — from Supabase Dashboard → Account → Access Tokens.
+- `SUPABASE_DB_PASSWORD` — from Supabase Dashboard → Project Settings →
+  Database → Database password.
+- `SUPABASE_PROJECT_ID` — `spqrzernyxnqjodfvcsw`.
+
+To apply migrations manually through the CLI, authenticate and link the
+project, then push the migration folder:
 
 ```powershell
 npx --yes supabase@latest login
