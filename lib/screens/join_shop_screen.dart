@@ -15,12 +15,15 @@ class JoinShopScreen extends StatefulWidget {
 
 class _JoinShopScreenState extends State<JoinShopScreen> {
   final _invitationController = TextEditingController();
+  final _codeController = TextEditingController();
   bool _joining = false;
+  bool _enteringCode = false;
   String? _errorMessage;
 
   @override
   void dispose() {
     _invitationController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
@@ -54,6 +57,40 @@ class _JoinShopScreenState extends State<JoinShopScreen> {
     }
   }
 
+  Future<void> _joinWithCode() async {
+    if (_joining) return;
+    final code = _codeController.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() {
+        _errorMessage = 'Enter the 6-digit code shown by the administrator.';
+      });
+      return;
+    }
+    setState(() {
+      _joining = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await context.read<InvitationRepository>().redeemInvitationByCode(code);
+      if (mounted) Navigator.pop(context, true);
+    } catch (error, stackTrace) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = AppErrorPresenter.messageFor(
+            error,
+            operation: 'invitations.redeem',
+            fallbackMessage:
+                'Could not join this shop. Check the code and try again.',
+            stackTrace: stackTrace,
+          );
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -62,30 +99,76 @@ class _JoinShopScreenState extends State<JoinShopScreen> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              'Scan the QR invitation shared by the shop administrator.',
-              style: Theme.of(context).textTheme.bodyLarge,
-              textAlign: TextAlign.center,
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  label: Text('Scan QR'),
+                  icon: Icon(Icons.qr_code_scanner),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text('Enter code'),
+                  icon: Icon(Icons.pin_outlined),
+                ),
+              ],
+              selected: {_enteringCode},
+              onSelectionChanged: _joining
+                  ? null
+                  : (selection) =>
+                        setState(() => _enteringCode = selection.first),
             ),
             const SizedBox(height: 16),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: MobileScanner(
-                  onDetect: (capture) {
-                    for (final barcode in capture.barcodes) {
-                      final value = barcode.rawValue;
-                      if (value != null) {
-                        _join(value);
-                        break;
+            if (!_enteringCode) ...[
+              Text(
+                'Scan the QR invitation shared by the shop administrator.',
+                style: Theme.of(context).textTheme.bodyLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: MobileScanner(
+                    onDetect: (capture) {
+                      for (final barcode in capture.barcodes) {
+                        final value = barcode.rawValue;
+                        if (value != null) {
+                          _join(value);
+                          break;
+                        }
                       }
-                    }
-                  },
+                    },
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
+            ] else ...[
+              Text(
+                'Enter the 6-digit code shown by the shop administrator.',
+                style: Theme.of(context).textTheme.bodyLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _codeController,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                maxLength: 6,
+                autofocus: true,
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 8,
+                ),
+                decoration: const InputDecoration(
+                  hintText: '••••••',
+                  border: OutlineInputBorder(),
+                  counterText: '',
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
             const Text(
               'Or paste the invitation text',
               textAlign: TextAlign.center,
@@ -112,14 +195,16 @@ class _JoinShopScreenState extends State<JoinShopScreen> {
             FilledButton(
               onPressed: _joining
                   ? null
-                  : () => _join(_invitationController.text),
+                  : _enteringCode
+                      ? _joinWithCode
+                      : () => _join(_invitationController.text),
               child: _joining
                   ? const SizedBox(
                       height: 20,
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Join shop'),
+                  : Text(_enteringCode ? 'Join with code' : 'Join shop'),
             ),
           ],
         ),

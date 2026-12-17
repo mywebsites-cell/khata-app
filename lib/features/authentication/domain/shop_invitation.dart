@@ -46,6 +46,7 @@ class ShopInvitation {
     required this.expiresAt,
     required this.usedCount,
     required this.maxUses,
+    this.code,
     this.revokedAt,
   });
 
@@ -55,6 +56,7 @@ class ShopInvitation {
   final DateTime expiresAt;
   final int usedCount;
   final int maxUses;
+  final String? code;
   final DateTime? revokedAt;
 
   bool get isUsable =>
@@ -63,9 +65,16 @@ class ShopInvitation {
 }
 
 class CreatedInvitation {
-  const CreatedInvitation({required this.token, required this.expiresAt});
+  const CreatedInvitation({
+    required this.token,
+    required this.code,
+    required this.expiresAt,
+  });
 
   final String token;
+
+  /// Six-digit code the joining user can type instead of scanning the QR.
+  final String code;
   final DateTime expiresAt;
 
   InvitationPayload get payload => InvitationPayload(

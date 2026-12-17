@@ -26,14 +26,23 @@ class SupabaseInvitationRepository implements InvitationRepository {
         );
         final map = _firstRow(rows);
         final token = map['token'];
+        final code = map['code'];
         final expiresAt = DateTime.tryParse(map['expires_at'] as String? ?? '');
-        if (token is! String || token.isEmpty || expiresAt == null) {
+        if (token is! String ||
+            token.isEmpty ||
+            code is! String ||
+            code.isEmpty ||
+            expiresAt == null) {
           throw const AppException(
             AppErrorCategory.database,
             'Invalid invitation response.',
           );
         }
-        return CreatedInvitation(token: token, expiresAt: expiresAt);
+        return CreatedInvitation(
+          token: token,
+          code: code,
+          expiresAt: expiresAt,
+        );
       },
     );
   }
@@ -68,6 +77,7 @@ class SupabaseInvitationRepository implements InvitationRepository {
                     DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
             usedCount: (map['used_count'] as int?) ?? 0,
             maxUses: (map['max_uses'] as int?) ?? 1,
+            code: map['code'] as String?,
             revokedAt: map['revoked_at'] == null
                 ? null
                 : DateTime.tryParse(map['revoked_at'] as String),
@@ -87,6 +97,28 @@ class SupabaseInvitationRepository implements InvitationRepository {
         final value = await _client.rpc(
           'redeem_shop_invitation',
           params: {'p_token': token},
+        );
+        if (value is! String || value.isEmpty) {
+          throw const AppException(
+            AppErrorCategory.database,
+            'Invalid join response.',
+          );
+        }
+        return value;
+      },
+    );
+  }
+
+  @override
+  Future<String> redeemInvitationByCode(String code) {
+    return SupabaseErrorMapper.protect<String>(
+      operation: 'invitations.redeem',
+      fallbackMessage: 'Unable to join the shop.',
+      defaultCategory: AppErrorCategory.authorization,
+      action: () async {
+        final value = await _client.rpc(
+          'redeem_shop_invitation_by_code',
+          params: {'p_code': code},
         );
         if (value is! String || value.isEmpty) {
           throw const AppException(

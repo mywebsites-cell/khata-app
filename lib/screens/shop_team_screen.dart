@@ -267,11 +267,11 @@ class _ShopTeamScreenState extends State<ShopTeamScreen> {
     }
   }
 
-  Future<void> _copyInvitation(InvitationPayload payload) async {
-    await Clipboard.setData(ClipboardData(text: payload.encode()));
+  Future<void> _copyCode(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invitation copied to clipboard')),
+        const SnackBar(content: Text('Code copied to clipboard')),
       );
     }
   }
@@ -394,22 +394,36 @@ class _ShopTeamScreenState extends State<ShopTeamScreen> {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
+                  const Text(
+                    'Enter this code',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    _createdInvitation!.code,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 6,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  OutlinedButton.icon(
+                    onPressed: () => _copyCode(_createdInvitation!.code),
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copy code'),
+                  ),
+                  const Divider(height: 24),
+                  const Text('or scan this QR'),
+                  const SizedBox(height: 8),
                   QrImageView(
                     data: payload.encode(),
                     version: QrVersions.auto,
-                    size: 220,
+                    size: 200,
                   ),
                   Text(
                     'Expires ${_createdInvitation!.expiresAt.toLocal()}',
                     textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(payload.encode(), textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _copyInvitation(payload),
-                    icon: const Icon(Icons.copy),
-                    label: const Text('Copy invitation'),
                   ),
                 ],
               ),
@@ -431,7 +445,11 @@ class _ShopTeamScreenState extends State<ShopTeamScreen> {
               contentPadding: EdgeInsets.zero,
               title: Text(_invitationStatus(invitation.status)),
               subtitle: Text(
-                'Expires ${invitation.expiresAt.toLocal()} · ${invitation.usedCount}/${invitation.maxUses} uses',
+                [
+                  if (invitation.code != null) 'Code ${invitation.code}',
+                  'Expires ${invitation.expiresAt.toLocal()}',
+                  '${invitation.usedCount}/${invitation.maxUses} uses',
+                ].join(' · '),
               ),
               trailing: invitation.isUsable
                   ? IconButton(

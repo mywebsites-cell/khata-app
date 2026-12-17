@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1+2",
+  "version": "1.0.2+3",
   "downloadUrl": "https://khata-app-download-site.vercel.app/khata.apk",
-  "releaseNotes": "Added automatic update notifications."
+  "releaseNotes": "Invitations now support a 6-digit code or QR scan."
 }

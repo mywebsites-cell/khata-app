@@ -16,4 +16,8 @@ abstract interface class InvitationRepository {
 
   /// Redeems a token for the signed-in user and returns the joined shop ID.
   Future<String> redeemInvitation(String token);
+
+  /// Redeems a 6-digit code for the signed-in user and returns the joined
+  /// shop ID.
+  Future<String> redeemInvitationByCode(String code);
 }

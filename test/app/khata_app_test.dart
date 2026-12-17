@@ -229,6 +229,7 @@ class _FakeInvitationRepository implements InvitationRepository {
   }) async {
     return CreatedInvitation(
       token: 'a' * 48,
+      code: '123456',
       expiresAt: DateTime.now().add(const Duration(minutes: 1440)),
     );
   }
@@ -238,6 +239,9 @@ class _FakeInvitationRepository implements InvitationRepository {
 
   @override
   Future<String> redeemInvitation(String token) async => 'account-1';
+
+  @override
+  Future<String> redeemInvitationByCode(String code) async => 'account-1';
 
   @override
   Future<void> revokeInvitation({
