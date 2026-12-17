@@ -297,13 +297,13 @@
             shop account with your brothers, so everyone can see the same records.
           </p>
           <div class="download-area">
-            <a class="download-button" href="/khata.apk" download="Khata.apk">
+            <a class="download-button" href="/khata.apk" download="Khata.apk"
+               id="download-button">
               Download for Android
             </a>
             <p class="download-note">
               Free Android app (APK). Download and install directly — no app
-              store required. Older 32-bit phone?
-              <a href="/khata-armv7.apk" download="Khata.apk">Use this build</a>.
+              store required.
             </p>
           </div>
         </section>
@@ -333,5 +333,42 @@
         <span>Free to download and use.</span>
       </footer>
     </div>
+    <script>
+      (function () {
+        var ARM64 = "/khata.apk";
+        var ARMV7 = "/khata-armv7.apk";
+        var button = document.getElementById("download-button");
+
+        function apply(url) {
+          if (button) button.href = url;
+        }
+
+        // Android only: pick the right APK for this device's CPU.
+        function fallbackDetect() {
+          var ua = navigator.userAgent.toLowerCase();
+          if (/armv7|armeabi|arm-|; arm/.test(ua)) return ARMV7;
+          return ARM64;
+        }
+
+        try {
+          if (navigator.userAgentData &&
+              typeof navigator.userAgentData.getHighEntropyValues === "function") {
+            navigator.userAgentData
+              .getHighEntropyValues(["architecture", "bitness"])
+              .then(function (ua) {
+                // "bitness" 32 => 32-bit chip => ARMv7 build.
+                apply(ua.bitness === "32" ? ARMV7 : ARM64);
+              })
+              .catch(function () {
+                apply(fallbackDetect());
+              });
+          } else {
+            apply(fallbackDetect());
+          }
+        } catch (e) {
+          apply(fallbackDetect());
+        }
+      })();
+    </script>
   </body>
 </html>
