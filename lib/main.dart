@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app_dependencies.dart';
+import 'core/update_check/update_check_gate.dart';
 import 'screens/customer_list_screen.dart';
 import 'screens/join_shop_screen.dart';
 import 'screens/login_screen.dart';
@@ -55,7 +56,7 @@ class KhataApp extends StatelessWidget {
           colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
           useMaterial3: true,
         ),
-        home: const _AuthGate(),
+        home: const UpdateCheckGate(child: _AuthGate()),
       ),
     );
   }
