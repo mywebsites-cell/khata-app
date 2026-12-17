@@ -302,8 +302,8 @@
               Download for Android
             </a>
             <p class="download-note">
-              Free Android app (APK). Download and install directly — no app
-              store required.
+              Free Android app (APK). Works on all Android phones — download,
+              then allow "install from unknown sources" when prompted.
             </p>
           </div>
         </section>
@@ -333,42 +333,5 @@
         <span>Free to download and use.</span>
       </footer>
     </div>
-    <script>
-      (function () {
-        var ARM64 = "/khata.apk";
-        var ARMV7 = "/khata-armv7.apk";
-        var button = document.getElementById("download-button");
-
-        function apply(url) {
-          if (button) button.href = url;
-        }
-
-        // Android only: pick the right APK for this device's CPU.
-        function fallbackDetect() {
-          var ua = navigator.userAgent.toLowerCase();
-          if (/armv7|armeabi|arm-|; arm/.test(ua)) return ARMV7;
-          return ARM64;
-        }
-
-        try {
-          if (navigator.userAgentData &&
-              typeof navigator.userAgentData.getHighEntropyValues === "function") {
-            navigator.userAgentData
-              .getHighEntropyValues(["architecture", "bitness"])
-              .then(function (ua) {
-                // "bitness" 32 => 32-bit chip => ARMv7 build.
-                apply(ua.bitness === "32" ? ARMV7 : ARM64);
-              })
-              .catch(function () {
-                apply(fallbackDetect());
-              });
-          } else {
-            apply(fallbackDetect());
-          }
-        } catch (e) {
-          apply(fallbackDetect());
-        }
-      })();
-    </script>
   </body>
 </html>
