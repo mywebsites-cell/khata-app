@@ -1,11 +1,11 @@
 {
-    "name": "khata_app",
-    "short_name": "khata_app",
+    "name": "Khata",
+    "short_name": "Khata",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#103b31",
+    "theme_color": "#103b31",
+    "description": "Track shop customer dues, payments, receipts, and WhatsApp reminders.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

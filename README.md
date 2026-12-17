@@ -112,5 +112,17 @@ flutter build apk --debug `
 
 The public download page is in `download-site/public/`. Deploy it on Vercel
 with `download-site` as the project root, framework preset `Other`, and output
-directory `public`. The APK download stays disabled until release signing is
-configured; do not distribute the debug-signed staging APK.
+directory `public`. The signed release APK is served from that page as
+`khata.apk` (ARM64, most phones) with a `khata-armv7.apk` fallback for older
+32-bit devices.
+
+Release APKs are signed with `android/app/upload-keystore.jks` (alias
+`upload`), wired through `android/key.properties`. Both files are gitignored.
+**Back both up in a safe place** — losing the keystore means losing the ability
+to publish updates to the same installed app. Build the release APKs with:
+
+```powershell
+flutter build apk --release --split-per-abi `
+  --dart-define=SUPABASE_URL=https://spqrzernyxnqjodfvcsw.supabase.co `
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_SjkCjMbXY6Ht-tdZDL8Fgg_TNkslGSc
+```

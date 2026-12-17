@@ -9,6 +9,14 @@
       content="Khata helps shopkeepers track customer dues, payments, receipts, and reminders."
     >
     <title>Khata — Shop dues, made clear</title>
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta property="og:title" content="Khata — Shop dues, made clear">
+    <meta property="og:description" content="Track customer dues, payments, receipts, and WhatsApp reminders — shared across your whole shop.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="/og-image.png">
+    <meta name="twitter:card" content="summary_large_image">
     <style>
       :root {
         color-scheme: light;
@@ -141,6 +149,9 @@
       }
 
       .download-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         min-height: 52px;
         padding: 0 23px;
         border: 0;
@@ -149,8 +160,12 @@
         color: #17352e;
         font: inherit;
         font-weight: 750;
-        cursor: not-allowed;
-        opacity: 0.9;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      .download-button:hover {
+        background: #c0e6a1;
       }
 
       .download-note {
@@ -159,6 +174,11 @@
         color: #c1d5cc;
         font-size: 0.82rem;
         line-height: 1.5;
+      }
+
+      .download-note a {
+        color: #d3efb6;
+        text-decoration: underline;
       }
 
       .section-heading {
@@ -277,12 +297,13 @@
             shop account with your brothers, so everyone can see the same records.
           </p>
           <div class="download-area">
-            <button class="download-button" type="button" disabled>
-              Android app coming soon
-            </button>
+            <a class="download-button" href="/khata.apk" download="Khata.apk">
+              Download for Android
+            </a>
             <p class="download-note">
-              We’re preparing the signed release. The APK will be posted here
-              when it’s ready.
+              Free Android app (APK). Download and install directly — no app
+              store required. Older 32-bit phone?
+              <a href="/khata-armv7.apk" download="Khata.apk">Use this build</a>.
             </p>
           </div>
         </section>
@@ -309,7 +330,7 @@
 
       <footer>
         <span>Khata — simple records for busy shops.</span>
-        <span>APK downloads will be enabled after release signing is configured.</span>
+        <span>Free to download and use.</span>
       </footer>
     </div>
   </body>
