@@ -169,6 +169,7 @@ class _MembershipGateState extends State<_MembershipGate> {
       return _ShopBootstrapGate(
         accountId: _selectedShopId!,
         isAdministrator: _selectedShopIsAdministrator,
+        onJoinShop: _joinShop,
       );
     }
     return FutureBuilder<List<ShopMembership>>(
@@ -291,10 +292,12 @@ class _ShopBootstrapGate extends StatefulWidget {
   const _ShopBootstrapGate({
     required this.accountId,
     required this.isAdministrator,
+    required this.onJoinShop,
   });
 
   final String accountId;
   final bool isAdministrator;
+  final Future<void> Function() onJoinShop;
 
   @override
   State<_ShopBootstrapGate> createState() => _ShopBootstrapGateState();
@@ -547,6 +550,7 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
     shopId: widget.accountId,
     isAdministrator: widget.isAdministrator,
     syncService: _syncService,
+    onJoinShop: widget.onJoinShop,
   );
 
   Widget _buildIncomplete({Object? error, required String message}) {

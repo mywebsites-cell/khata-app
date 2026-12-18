@@ -24,12 +24,14 @@ class CustomerListScreen extends StatefulWidget {
   final String shopId;
   final bool isAdministrator;
   final SyncService? syncService;
+  final Future<void> Function()? onJoinShop;
 
   const CustomerListScreen({
     super.key,
     required this.shopId,
     required this.isAdministrator,
     this.syncService,
+    this.onJoinShop,
   });
 
   @override
@@ -89,6 +91,12 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                           : Icon(_syncIcon(status.phase)),
                     );
                   },
+                ),
+              if (widget.onJoinShop != null)
+                IconButton(
+                  tooltip: 'Join a shop',
+                  icon: const Icon(Icons.qr_code_scanner),
+                  onPressed: () => unawaited(widget.onJoinShop!.call()),
                 ),
               IconButton(
                 tooltip: 'Shop Settings',
