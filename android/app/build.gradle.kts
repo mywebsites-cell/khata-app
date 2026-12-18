@@ -40,9 +40,10 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         ndk {
-            // Ship only the ABIs used by real Android phones; dropping x86_64
-            // keeps the universal APK under GitHub's 100 MB limit.
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // Ship only the ABIs used by real Android phones. Dropping x86_64
+            // keeps the APK under GitHub's 100 MB limit.
+            abiFilters.clear()
+            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
         }
     }
 
@@ -58,6 +59,14 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Belt-and-suspenders: strip any leftover x86_64 native libraries
+            // from plugin AARs so no incomplete (engine-less) ABI is shipped.
+            excludes += setOf("**/x86_64/**", "**/x86/**")
         }
     }
 }
