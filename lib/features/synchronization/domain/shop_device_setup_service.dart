@@ -61,12 +61,11 @@ class ShopDeviceSetupService {
       );
     }
 
-    final hasApprovedDevice = devices.any(
-      (entry) => entry.status == TrustedDeviceStatus.approved,
-    );
-    if (isAdministrator &&
-        current.status == TrustedDeviceStatus.pending &&
-        !hasApprovedDevice) {
+    // Administrator devices are trusted automatically so brothers sharing a
+    // single account can join from a second phone without a manual approval
+    // step. Invited member accounts still require an administrator to approve
+    // their device.
+    if (isAdministrator && current.status == TrustedDeviceStatus.pending) {
       await _trustedDeviceRepository.approve(
         deviceRegistrationId: current.registrationId,
       );

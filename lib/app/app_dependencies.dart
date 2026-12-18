@@ -45,6 +45,7 @@ import '../infrastructure/local_database/local_transaction_repository.dart';
 typedef SyncServiceFactory = SyncService Function({
   required String shopId,
   required String deviceId,
+  bool isAdministrator,
 });
 
 class AppDependencies {
@@ -146,10 +147,12 @@ class AppDependencies {
       syncServiceFactory: ({
         required String shopId,
         required String deviceId,
+        bool isAdministrator = false,
       }) {
         return SyncService(
           shopId: shopId,
           deviceId: deviceId,
+          isAdministrator: isAdministrator,
           ledger: eventLedgerRepository,
           keyManager: shopKeyManager,
           keyExchangeRepository: keyExchangeRepository,

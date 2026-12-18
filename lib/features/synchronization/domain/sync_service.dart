@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:uuid/uuid.dart';
@@ -28,6 +29,7 @@ class SyncService {
     required this.keyExchangeRepository,
     required this.coordination,
     required this.transportFactory,
+    this.isAdministrator = false,
     Uuid uuid = const Uuid(),
     Duration minBackoff = const Duration(seconds: 2),
     Duration maxBackoff = const Duration(minutes: 2),
@@ -39,6 +41,10 @@ class SyncService {
 
   final String shopId;
   final String deviceId;
+
+  /// Whether this device belongs to a shop administrator. Administrators can
+  /// publish key wraps; members cannot.
+  final bool isAdministrator;
   final EventLedgerRepository ledger;
   final ShopKeyManager keyManager;
   final KeyExchangeRepository keyExchangeRepository;
@@ -51,6 +57,7 @@ class SyncService {
 
   final _status = StreamController<SyncStatus>.broadcast();
   final _activeSessions = <String, Future<void>>{};
+  final _sharedKeyDeviceIds = <String>{};
   StreamSubscription<CoordinationSignal>? _signalSub;
   Timer? _retryTimer;
   Timer? _pollTimer;
@@ -104,6 +111,9 @@ class SyncService {
     );
     try {
       final peers = await keyExchangeRepository.fetchApprovedDeviceKeys(shopId);
+      if (isAdministrator) {
+        unawaited(_shareShopKeyWithPeers(peers));
+      }
       final candidates = peers.entries
           .where(
             (entry) =>
@@ -170,6 +180,41 @@ class SyncService {
       return null;
     } finally {
       _syncing = false;
+    }
+  }
+
+  /// Best-effort: pushes this device's shop data key to every other approved
+  /// device. This lets brothers sharing one account (and newly invited
+  /// members) receive the encryption key automatically once their device is
+  /// approved, without a manual "re-send key" step. Failures are swallowed so
+  /// they never block synchronization.
+  Future<void> _shareShopKeyWithPeers(
+    Map<String, DevicePublicKeys> peers,
+  ) async {
+    try {
+      final hasKey = await keyManager.hasShopDataKey(shopId);
+      if (!hasKey) return;
+      for (final entry in peers.entries) {
+        if (entry.key == deviceId || _sharedKeyDeviceIds.contains(entry.key)) {
+          continue;
+        }
+        try {
+          final wrapped = await keyManager.wrapShopDataKey(
+            shopId: shopId,
+            recipientX25519PublicKey: base64Decode(entry.value.x25519PublicKey),
+          );
+          await keyExchangeRepository.publishKeyWrap(
+            shopId: shopId,
+            toDeviceId: entry.key,
+            material: wrapped,
+          );
+          _sharedKeyDeviceIds.add(entry.key);
+        } catch (_) {
+          // A peer may still be mid-setup; skip and try others.
+        }
+      }
+    } catch (_) {
+      // Key sharing is best-effort and must never break synchronization.
     }
   }
 

@@ -68,10 +68,15 @@ void main() {
       shopKeyManager: shopKeyManager,
       remoteCoordinationService: coordination,
       peerTransportFactory: transportFactory,
-      syncServiceFactory: ({required String shopId, required String deviceId}) {
+      syncServiceFactory: ({
+        required String shopId,
+        required String deviceId,
+        bool isAdministrator = false,
+      }) {
         return SyncService(
           shopId: shopId,
           deviceId: deviceId,
+          isAdministrator: isAdministrator,
           ledger: eventLedger,
           keyManager: shopKeyManager,
           keyExchangeRepository: keyExchange,

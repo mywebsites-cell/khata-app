@@ -439,6 +439,7 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
     _syncService = context.read<SyncServiceFactory>()(
       shopId: widget.accountId,
       deviceId: deviceId,
+      isAdministrator: widget.isAdministrator,
     );
     unawaited(_syncService!.start());
   }
