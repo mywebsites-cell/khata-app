@@ -1,5 +1,5 @@
 {
-  "version": "1.0.3+4004",
+  "version": "1.0.4+4005",
   "downloadUrl": "https://khata-app-download-site.vercel.app/khata.apk",
-  "releaseNotes": "Single APK now works on all Android phones (32-bit and 64-bit)."
+  "releaseNotes": "Brothers on one account can join from a second phone without waiting for approval, and invitations now work on all setups."
 }
