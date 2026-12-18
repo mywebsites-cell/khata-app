@@ -39,10 +39,10 @@ begin
   loop
     v_code := lpad((floor(random() * 1000000))::int::text, 6, '0');
     exit when not exists (
-      select 1 from public.shop_invitations
-      where code = v_code
-        and status in ('pending', 'used')
-        and expires_at > now() - interval '7 days'
+      select 1 from public.shop_invitations i
+      where i.code = v_code
+        and i.status in ('pending', 'used')
+        and i.expires_at > now() - interval '7 days'
     );
   end loop;
 
