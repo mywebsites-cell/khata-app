@@ -1,5 +1,5 @@
 {
-  "version": "1.0.6+4007",
+  "version": "1.0.7+4008",
   "downloadUrl": "https://khata-app-download-site.vercel.app/khata.apk",
-  "releaseNotes": "Added a 'Join a shop' button to the main screen so any signed-in user can scan a QR code or enter a 6-digit code to join another shop."
+  "releaseNotes": "You can now scan a QR code or enter a 6-digit invitation code directly from the sign-in page. Your invitation is remembered and applied automatically after you sign in or create an account."
 }

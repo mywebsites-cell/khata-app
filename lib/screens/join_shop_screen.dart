@@ -3,11 +3,19 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../core/errors/app_error_presenter.dart';
+import '../features/authentication/domain/auth_repository.dart';
 import '../features/authentication/domain/invitation_repository.dart';
+import '../features/authentication/domain/join_intent.dart';
 import '../features/authentication/domain/shop_invitation.dart';
 
 class JoinShopScreen extends StatefulWidget {
-  const JoinShopScreen({super.key});
+  const JoinShopScreen({super.key, this.initialToken, this.initialCode});
+
+  /// An invitation token captured before sign-in, applied once authenticated.
+  final String? initialToken;
+
+  /// A 6-digit code captured before sign-in, applied once authenticated.
+  final String? initialCode;
 
   @override
   State<JoinShopScreen> createState() => _JoinShopScreenState();
@@ -21,6 +29,21 @@ class _JoinShopScreenState extends State<JoinShopScreen> {
   String? _errorMessage;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final token = widget.initialToken;
+      final code = widget.initialCode;
+      if (token != null) {
+        _join(token);
+      } else if (code != null) {
+        _codeController.text = code;
+        _joinWithCode();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _invitationController.dispose();
     _codeController.dispose();
@@ -29,6 +52,14 @@ class _JoinShopScreenState extends State<JoinShopScreen> {
 
   Future<void> _join(String rawInvitation) async {
     if (_joining) return;
+    final token = InvitationPayload.tryParseToken(rawInvitation);
+    if (token == null) {
+      setState(() {
+        _errorMessage = 'That is not a valid Khata invitation.';
+      });
+      return;
+    }
+    if (!_requireAuthentication(token: token)) return;
     setState(() {
       _joining = true;
       _errorMessage = null;
@@ -66,6 +97,7 @@ class _JoinShopScreenState extends State<JoinShopScreen> {
       });
       return;
     }
+    if (!_requireAuthentication(code: code)) return;
     setState(() {
       _joining = true;
       _errorMessage = null;
@@ -89,6 +121,47 @@ class _JoinShopScreenState extends State<JoinShopScreen> {
     } finally {
       if (mounted) setState(() => _joining = false);
     }
+  }
+
+  /// Ensures the user is signed in before redeeming an invitation.
+  ///
+  /// When invoked from the sign-in screen the account is not yet
+  /// authenticated, so the captured invitation is stored and the user is sent
+  /// back to sign in; it is applied automatically afterwards.
+  bool _requireAuthentication({String? token, String? code}) {
+    if (context.read<AuthRepository>().currentIdentity != null) return true;
+
+    final intent = context.read<JoinIntent>();
+    showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign in to join'),
+        content: const Text(
+          'You need to sign in or create an account to join this shop. '
+          'Your invitation will be remembered and applied automatically '
+          'after you sign in.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Sign in'),
+          ),
+        ],
+      ),
+    ).then((signIn) {
+      if (signIn != true || !mounted) return;
+      if (code != null) {
+        intent.setCode(code);
+      } else if (token != null) {
+        intent.setToken(token);
+      }
+      Navigator.pop(context);
+    });
+    return false;
   }
 
   @override

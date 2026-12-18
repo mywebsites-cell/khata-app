@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/errors/app_error_presenter.dart';
 import '../features/authentication/domain/auth_repository.dart';
+import 'join_shop_screen.dart';
 
 /// Individual identity login; each member signs in with their own account.
 class LoginScreen extends StatefulWidget {
@@ -308,6 +309,21 @@ class _LoginScreenState extends State<LoginScreen> {
                             ? 'Already have a shop account? Sign In'
                             : 'New member? Create individual account',
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const JoinShopScreen(),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('Join a shop with invitation'),
                     ),
                   ],
                 ),

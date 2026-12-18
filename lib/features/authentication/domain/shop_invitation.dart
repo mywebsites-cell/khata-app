@@ -9,6 +9,16 @@ class InvitationPayload {
   final int version;
   final String token;
 
+  /// Returns just the token when [raw] is a well-formed invitation, otherwise
+  /// null. Used to hold an invitation before the user has signed in.
+  static String? tryParseToken(String raw) {
+    try {
+      return parse(raw).token;
+    } on FormatException {
+      return null;
+    }
+  }
+
   static InvitationPayload parse(String raw) {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null || uri.scheme != 'khata-join') {

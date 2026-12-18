@@ -7,6 +7,7 @@ import '../features/account/domain/shop_bootstrap_service.dart';
 import '../features/attachments/domain/attachment_repository.dart';
 import '../features/authentication/domain/auth_repository.dart';
 import '../features/authentication/domain/invitation_repository.dart';
+import '../features/authentication/domain/join_intent.dart';
 import '../features/authentication/domain/membership_repository.dart';
 import '../features/customers/domain/customer_repository.dart';
 import '../features/settings/domain/settings_repository.dart';
@@ -67,6 +68,7 @@ class AppDependencies {
     required this.remoteCoordinationService,
     required this.peerTransportFactory,
     required this.syncServiceFactory,
+    this.joinIntent,
   });
 
   final AuthRepository authRepository;
@@ -86,6 +88,7 @@ class AppDependencies {
   final RemoteCoordinationService remoteCoordinationService;
   final PeerTransportFactory peerTransportFactory;
   final SyncServiceFactory syncServiceFactory;
+  final JoinIntent? joinIntent;
 
   factory AppDependencies.fromSupabase(
     SupabaseClient client, {
@@ -187,6 +190,9 @@ class AppDependencies {
         ),
         Provider<PeerTransportFactory>.value(value: peerTransportFactory),
         Provider<SyncServiceFactory>.value(value: syncServiceFactory),
+        ChangeNotifierProvider<JoinIntent>.value(
+          value: joinIntent ?? JoinIntent(),
+        ),
       ],
       child: child,
     );

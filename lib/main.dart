@@ -12,6 +12,7 @@ import 'screens/login_screen.dart';
 import 'features/account/domain/shop_bootstrap_service.dart';
 import 'features/authentication/domain/auth_identity.dart';
 import 'features/authentication/domain/auth_repository.dart';
+import 'features/authentication/domain/join_intent.dart';
 import 'features/authentication/domain/membership_repository.dart';
 import 'features/authentication/domain/shop_membership.dart';
 import 'features/synchronization/domain/device_identity_repository.dart';
@@ -112,11 +113,42 @@ class _MembershipGateState extends State<_MembershipGate> {
   late Future<List<ShopMembership>> _memberships;
   String? _selectedShopId;
   bool _selectedShopIsAdministrator = false;
+  bool _pendingJoinScheduled = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _memberships = context.read<MembershipRepository>().listMyShops();
+    _schedulePendingJoin();
+  }
+
+  /// Applies an invitation captured on the sign-in screen once the user has
+  /// authenticated, then refreshes the membership list.
+  void _schedulePendingJoin() {
+    if (_pendingJoinScheduled) return;
+    final intent = context.read<JoinIntent>();
+    if (!intent.hasPending) return;
+    _pendingJoinScheduled = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final token = intent.token;
+      final code = intent.code;
+      intent.clear();
+      Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              JoinShopScreen(initialToken: token, initialCode: code),
+        ),
+      ).then((joined) {
+        if (!mounted) return;
+        setState(() {
+          _selectedShopId = null;
+          _memberships = context.read<MembershipRepository>().listMyShops();
+        });
+      });
+    });
   }
 
   Future<void> _createShop() async {
