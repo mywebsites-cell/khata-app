@@ -84,6 +84,12 @@ class CryptoKeyManager implements ShopKeyManager {
   }
 
   @override
+  Future<Uint8List> regenerateShopDataKey(String shopId) async {
+    await _secrets.delete('$_shopKeyPrefix$shopId');
+    return getOrCreateShopDataKey(shopId);
+  }
+
+  @override
   Future<bool> hasShopDataKey(String shopId) async {
     final existing = await _secrets.read('$_shopKeyPrefix$shopId');
     return existing != null && existing.isNotEmpty;

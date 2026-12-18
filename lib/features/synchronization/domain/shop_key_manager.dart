@@ -83,6 +83,9 @@ abstract interface class ShopKeyManager {
 
   Future<Uint8List> getOrCreateShopDataKey(String shopId);
 
+  /// Deletes any stored shop data key and mints a fresh one.
+  Future<Uint8List> regenerateShopDataKey(String shopId);
+
   Future<bool> hasShopDataKey(String shopId);
 
   Future<WrappedKeyMaterial> wrapShopDataKey({

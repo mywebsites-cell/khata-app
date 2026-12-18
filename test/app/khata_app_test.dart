@@ -311,6 +311,9 @@ class _FakeShopKeyManager implements ShopKeyManager {
   Future<Uint8List> getOrCreateShopDataKey(String shopId) async => Uint8List(0);
 
   @override
+  Future<Uint8List> regenerateShopDataKey(String shopId) async => Uint8List(0);
+
+  @override
   Future<bool> hasShopDataKey(String shopId) async => false;
 
   @override

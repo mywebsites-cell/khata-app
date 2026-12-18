@@ -374,6 +374,45 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
     setState(_startBootstrap);
   }
 
+  Future<void> _confirmRecoverShopKey() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Recover shop data?'),
+        content: const Text(
+          'This device lost its local encryption key, usually after the app '
+          'was reinstalled. Recovering creates a new key and re-imports your '
+          'shop data from the server.\n\n'
+          'If another phone still has unsaved (offline) changes, turn it on '
+          'and press "Check again" first so those changes can sync.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Recover'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await _recoverShopKey();
+  }
+
+  Future<void> _recoverShopKey() async {
+    final setupService = ShopDeviceSetupService(
+      deviceIdentityRepository: context.read<DeviceIdentityRepository>(),
+      trustedDeviceRepository: context.read<TrustedDeviceRepository>(),
+      keyExchangeRepository: context.read<KeyExchangeRepository>(),
+      shopKeyManager: context.read<ShopKeyManager>(),
+    );
+    await setupService.recoverShopKey(shopId: widget.accountId);
+    if (mounted) setState(_startBootstrap);
+  }
+
   @override
   Widget build(BuildContext context) {
     final deviceSetup = _deviceSetup;
@@ -461,6 +500,9 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
       ShopDeviceReadiness.revoked =>
         'Access from this device was revoked. Ask the administrator for help.',
     };
+    final canRecover =
+        readiness == ShopDeviceReadiness.awaitingEncryptionKey &&
+        widget.isAdministrator;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Preparing this device'),
@@ -487,6 +529,13 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
                 icon: const Icon(Icons.refresh),
                 label: const Text('Check again'),
               ),
+              if (canRecover) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _confirmRecoverShopKey,
+                  child: const Text('Recover my shop data'),
+                ),
+              ],
             ],
           ),
         ),

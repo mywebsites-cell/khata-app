@@ -126,6 +126,18 @@ class ShopDeviceSetupService {
     );
   }
 
+  /// Recovers a shop administrator whose device lost its locally stored shop
+  /// key (for example after the app was uninstalled and reinstalled).
+  ///
+  /// The authoritative customer and ledger records are re-imported from
+  /// Supabase during bootstrap, so minting a fresh key here is safe: the shop
+  /// key only protects the offline peer-to-peer event ledger. Any un-synced
+  /// offline changes still held on another device should be synced before
+  /// recovering.
+  Future<void> recoverShopKey({required String shopId}) async {
+    await _shopKeyManager.regenerateShopDataKey(shopId);
+  }
+
   static TrustedDevice _findDevice(List<TrustedDevice> devices, String id) {
     for (final device in devices) {
       if (device.deviceId == id) return device;

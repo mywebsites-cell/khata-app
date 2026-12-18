@@ -1,5 +1,5 @@
 {
-  "version": "1.0.4+4005",
+  "version": "1.0.5+4006",
   "downloadUrl": "https://khata-app-download-site.vercel.app/khata.apk",
-  "releaseNotes": "Brothers on one account can join from a second phone without waiting for approval, and invitations now work on all setups."
+  "releaseNotes": "Fixed the lock on 'waiting for the shop encryption key' after reinstalling the app: the administrator can now recover the shop directly."
 }

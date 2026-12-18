@@ -85,6 +85,35 @@ void main() {
     expect(keys.createdShopKeys, 0);
   });
 
+  test('administrator recovers a lost shop key after a reinstall', () async {
+    final devices = _FakeTrustedDeviceRepository(
+      status: TrustedDeviceStatus.approved,
+      otherDeviceIds: const ['device-brother'],
+    );
+    final keys = _FakeShopKeyManager();
+    final exchange = _FakeKeyExchangeRepository();
+    final service = _service(devices: devices, keys: keys, exchange: exchange);
+
+    // With another approved device still present and no key wrap available,
+    // the reinstalled administrator is left waiting instead of minting a
+    // divergent key automatically.
+    final waiting = await service.prepare(
+      shopId: 'shop-1',
+      isAdministrator: true,
+    );
+    expect(waiting.readiness, ShopDeviceReadiness.awaitingEncryptionKey);
+    expect(keys.createdShopKeys, 0);
+
+    await service.recoverShopKey(shopId: 'shop-1');
+    expect(keys.createdShopKeys, 1);
+
+    final recovered = await service.prepare(
+      shopId: 'shop-1',
+      isAdministrator: true,
+    );
+    expect(recovered.readiness, ShopDeviceReadiness.ready);
+  });
+
   test('revoked device is not allowed to publish keys or sync', () async {
     final devices = _FakeTrustedDeviceRepository(
       status: TrustedDeviceStatus.revoked,
@@ -122,9 +151,13 @@ class _FakeDeviceIdentityRepository implements DeviceIdentityRepository {
 }
 
 class _FakeTrustedDeviceRepository implements TrustedDeviceRepository {
-  _FakeTrustedDeviceRepository({required this.status});
+  _FakeTrustedDeviceRepository({
+    required this.status,
+    this.otherDeviceIds = const [],
+  });
 
   TrustedDeviceStatus status;
+  final List<String> otherDeviceIds;
   final List<String> approvedRegistrationIds = [];
 
   @override
@@ -142,6 +175,14 @@ class _FakeTrustedDeviceRepository implements TrustedDeviceRepository {
       status: status,
       createdAt: DateTime.utc(2026),
     ),
+    for (final id in otherDeviceIds)
+      TrustedDevice(
+        registrationId: 'registration-$id',
+        ownerUserId: 'user-1',
+        deviceId: id,
+        status: TrustedDeviceStatus.approved,
+        createdAt: DateTime.utc(2026),
+      ),
   ];
 
   @override
@@ -221,6 +262,13 @@ class _FakeShopKeyManager implements ShopKeyManager {
 
   @override
   Future<Uint8List> getOrCreateShopDataKey(String shopId) async {
+    hasKey = true;
+    createdShopKeys++;
+    return Uint8List(32);
+  }
+
+  @override
+  Future<Uint8List> regenerateShopDataKey(String shopId) async {
     hasKey = true;
     createdShopKeys++;
     return Uint8List(32);
