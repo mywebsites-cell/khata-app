@@ -9,6 +9,8 @@ begin;
 -- to the built-in `gen_random_uuid()` (two UUIDs = 256 bits) so invitations
 -- work even where extensions cannot be installed.
 
+-- This migration is idempotent: safe to re-run via the deploy-supabase
+-- workflow or the Supabase SQL Editor.
 create extension if not exists pgcrypto;
 
 drop function if exists public.create_shop_invitation(uuid, int);
