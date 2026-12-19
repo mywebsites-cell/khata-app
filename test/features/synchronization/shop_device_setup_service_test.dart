@@ -33,7 +33,7 @@ void main() {
   );
 
   test(
-    'member device cannot sync until an administrator approves it',
+    'pending member device still waits for administrator approval',
     () async {
       final devices = _FakeTrustedDeviceRepository(
         status: TrustedDeviceStatus.pending,
@@ -54,7 +54,7 @@ void main() {
     },
   );
 
-  test('approved member unwraps the shop key before syncing', () async {
+  test('auto-approved member device unwraps the shop key before syncing', () async {
     final devices = _FakeTrustedDeviceRepository(
       status: TrustedDeviceStatus.approved,
     );
@@ -81,6 +81,7 @@ void main() {
     ).prepare(shopId: 'shop-1', isAdministrator: false);
 
     expect(result.readiness, ShopDeviceReadiness.ready);
+    expect(devices.approvedRegistrationIds, isEmpty);
     expect(keys.unwrappedKeyCount, 1);
     expect(keys.createdShopKeys, 0);
   });

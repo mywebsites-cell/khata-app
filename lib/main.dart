@@ -531,7 +531,7 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
       ShopDeviceReadiness.awaitingApproval =>
         'Waiting for the shop administrator to approve this device.',
       ShopDeviceReadiness.awaitingEncryptionKey =>
-        'This device is approved. Waiting for the administrator to share the shop encryption key.',
+        'This device is approved. It will receive the shop encryption key automatically when an administrator device is online.',
       ShopDeviceReadiness.revoked =>
         'Access from this device was revoked. Ask the administrator for help.',
     };
