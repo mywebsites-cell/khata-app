@@ -81,7 +81,12 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                       tooltip: status.message ?? _syncLabel(status.phase),
                       onPressed: status.isActive
                           ? null
-                          : () => unawaited(widget.syncService!.syncNow()),
+                          : () => unawaited(
+                              _syncNowWithFeedback(
+                                context,
+                                widget.syncService!,
+                              ),
+                            ),
                       icon: status.isActive
                           ? const SizedBox(
                               height: 20,
@@ -296,6 +301,20 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         );
       },
     );
+  }
+
+  Future<void> _syncNowWithFeedback(
+    BuildContext context,
+    SyncService syncService,
+  ) async {
+    await syncService.syncNow();
+    if (!context.mounted) return;
+    final status = syncService.currentStatus;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(status.message ?? _syncLabel(status.phase))),
+      );
   }
 
   static String _syncLabel(SyncStatusPhase phase) => switch (phase) {

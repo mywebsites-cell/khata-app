@@ -1,5 +1,5 @@
 {
-  "version": "1.0.9+4010",
+  "version": "1.1.0+4011",
   "downloadUrl": "https://khata-app-download-site.vercel.app/khata.apk",
-  "releaseNotes": "Joining a shop with a valid invitation now automatically approves a member's first phone. Its encryption key is shared automatically when an administrator device is online; additional phones still require approval."
+  "releaseNotes": "The manual sync result now shows how many records were sent, received, and applied. Invitation-based first-device approval and automatic key sharing remain included."
 }

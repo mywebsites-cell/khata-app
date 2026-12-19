@@ -144,7 +144,9 @@ class SyncService {
           _setStatus(
             SyncStatus(
               phase: SyncStatusPhase.upToDate,
-              message: 'Up to date',
+              message:
+                  'Up to date — sent ${result.sentCount}, received '
+                  '${result.receivedCount}, applied ${result.appliedCount}',
               lastSyncedAt: DateTime.now().toUtc(),
             ),
           );
@@ -324,7 +326,9 @@ class SyncService {
         _setStatus(
           SyncStatus(
             phase: SyncStatusPhase.upToDate,
-            message: 'Up to date',
+            message:
+                'Up to date — sent ${result.sentCount}, received '
+                '${result.receivedCount}, applied ${result.appliedCount}',
             lastSyncedAt: DateTime.now().toUtc(),
           ),
         );
