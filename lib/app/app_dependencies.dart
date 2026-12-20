@@ -19,6 +19,8 @@ import '../features/synchronization/domain/peer_transport.dart';
 import '../features/synchronization/domain/remote_coordination_service.dart';
 import '../features/synchronization/domain/shop_key_manager.dart';
 import '../features/synchronization/domain/sync_service.dart';
+import '../features/synchronization/domain/sync_relay_repository.dart';
+import '../features/synchronization/domain/sync_relay_service.dart';
 import '../features/synchronization/domain/trusted_device_repository.dart';
 import '../core/security/secret_store.dart';
 import '../infrastructure/security/crypto_key_manager.dart';
@@ -29,6 +31,7 @@ import '../infrastructure/supabase/repositories/supabase_invitation_repository.d
 import '../infrastructure/supabase/repositories/supabase_key_exchange_repository.dart';
 import '../infrastructure/supabase/repositories/supabase_membership_repository.dart';
 import '../infrastructure/supabase/repositories/supabase_trusted_device_repository.dart';
+import '../infrastructure/supabase/repositories/supabase_sync_relay_repository.dart';
 import '../infrastructure/supabase/supabase_shop_bootstrap_remote_data_source.dart';
 import '../infrastructure/local_database/khata_database.dart';
 import '../infrastructure/local_database/local_account_repository.dart';
@@ -38,16 +41,18 @@ import '../infrastructure/local_database/local_device_identity_repository.dart';
 import '../infrastructure/local_database/event_mutation_capture.dart';
 import '../infrastructure/local_database/local_event_baseline_service.dart';
 import '../infrastructure/local_database/local_event_ledger_repository.dart';
+import '../infrastructure/local_database/local_shop_sync_snapshot_store.dart';
 import '../infrastructure/local_database/local_settings_repository.dart';
 import '../infrastructure/local_database/local_shop_bootstrap_service.dart';
 import '../infrastructure/local_database/local_transaction_repository.dart';
 
 /// Creates a per-shop [SyncService] bound to the current device.
-typedef SyncServiceFactory = SyncService Function({
-  required String shopId,
-  required String deviceId,
-  bool isAdministrator,
-});
+typedef SyncServiceFactory =
+    SyncService Function({
+      required String shopId,
+      required String deviceId,
+      bool isAdministrator,
+    });
 
 class AppDependencies {
   const AppDependencies({
@@ -69,6 +74,7 @@ class AppDependencies {
     required this.peerTransportFactory,
     required this.syncServiceFactory,
     this.joinIntent,
+    this.syncRelayRepository,
   });
 
   final AuthRepository authRepository;
@@ -89,6 +95,7 @@ class AppDependencies {
   final PeerTransportFactory peerTransportFactory;
   final SyncServiceFactory syncServiceFactory;
   final JoinIntent? joinIntent;
+  final SyncRelayRepository? syncRelayRepository;
 
   factory AppDependencies.fromSupabase(
     SupabaseClient client, {
@@ -102,6 +109,7 @@ class AppDependencies {
       deviceIdentityRepository: deviceIdentityRepository,
     );
     final keyExchangeRepository = SupabaseKeyExchangeRepository(client);
+    final syncRelayRepository = SupabaseSyncRelayRepository(client);
     final shopKeyManager = CryptoKeyManager(SecureSecretStore());
     final coordination = SupabaseRemoteCoordinationService(client);
     final transportFactory = WebRtcPeerTransportFactory(
@@ -110,6 +118,16 @@ class AppDependencies {
     final eventLedgerRepository = LocalEventLedgerRepository(
       database,
       attachmentRepository,
+    );
+    final snapshotStore = LocalShopSyncSnapshotStore(
+      database,
+      attachmentRepository,
+    );
+    final syncRelayService = SyncRelayService(
+      ledger: eventLedgerRepository,
+      keyManager: shopKeyManager,
+      relay: syncRelayRepository,
+      snapshotStore: snapshotStore,
     );
     return AppDependencies(
       authRepository: SupabaseAuthRepository(client),
@@ -147,22 +165,25 @@ class AppDependencies {
       shopKeyManager: shopKeyManager,
       remoteCoordinationService: coordination,
       peerTransportFactory: transportFactory,
-      syncServiceFactory: ({
-        required String shopId,
-        required String deviceId,
-        bool isAdministrator = false,
-      }) {
-        return SyncService(
-          shopId: shopId,
-          deviceId: deviceId,
-          isAdministrator: isAdministrator,
-          ledger: eventLedgerRepository,
-          keyManager: shopKeyManager,
-          keyExchangeRepository: keyExchangeRepository,
-          coordination: coordination,
-          transportFactory: transportFactory,
-        );
-      },
+      syncServiceFactory:
+          ({
+            required String shopId,
+            required String deviceId,
+            bool isAdministrator = false,
+          }) {
+            return SyncService(
+              shopId: shopId,
+              deviceId: deviceId,
+              isAdministrator: isAdministrator,
+              ledger: eventLedgerRepository,
+              keyManager: shopKeyManager,
+              keyExchangeRepository: keyExchangeRepository,
+              coordination: coordination,
+              transportFactory: transportFactory,
+              relayService: syncRelayService,
+            );
+          },
+      syncRelayRepository: syncRelayRepository,
     );
   }
 
@@ -190,6 +211,8 @@ class AppDependencies {
         ),
         Provider<PeerTransportFactory>.value(value: peerTransportFactory),
         Provider<SyncServiceFactory>.value(value: syncServiceFactory),
+        if (syncRelayRepository != null)
+          Provider<SyncRelayRepository>.value(value: syncRelayRepository!),
         ChangeNotifierProvider<JoinIntent>.value(
           value: joinIntent ?? JoinIntent(),
         ),

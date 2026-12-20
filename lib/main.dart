@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app_dependencies.dart';
+import 'core/logging/app_logger.dart';
 import 'core/update_check/update_check_gate.dart';
 import 'screens/customer_list_screen.dart';
 import 'screens/join_shop_screen.dart';
@@ -23,6 +25,7 @@ import 'features/synchronization/domain/sync_service.dart';
 import 'features/synchronization/domain/trusted_device_repository.dart';
 import 'shared/widgets/async_error_view.dart';
 import 'infrastructure/local_database/khata_database.dart';
+import 'infrastructure/background/android_sync_background_worker.dart';
 import 'supabase_config.dart';
 
 Future<void> main() async {
@@ -31,6 +34,17 @@ Future<void> main() async {
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.publishableKey,
   );
+  if (Platform.isAndroid) {
+    try {
+      await scheduleAndroidSyncRelay();
+    } catch (error, stackTrace) {
+      AppLogger.error(
+        operation: 'sync_relay.schedule_background',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
   final database = await KhataDatabase.openShared();
   runApp(
     KhataApp(

@@ -11,6 +11,8 @@ enum EventApplicationOutcome {
 }
 
 abstract interface class EventLedgerRepository {
+  Stream<void> watchEventAppends(String shopId);
+
   Future<List<SyncEvent>> pendingEvents(String shopId, {int limit = 100});
 
   /// Highest applied [SyncEvent.sequence] per producing device for a shop.

@@ -12,6 +12,7 @@ import 'peer_sync_engine.dart';
 import 'peer_transport.dart';
 import 'remote_coordination_service.dart';
 import 'shop_key_manager.dart';
+import 'sync_relay_service.dart';
 import 'sync_session.dart';
 import 'sync_status.dart';
 
@@ -29,6 +30,7 @@ class SyncService {
     required this.keyExchangeRepository,
     required this.coordination,
     required this.transportFactory,
+    this.relayService,
     this.isAdministrator = false,
     Uuid uuid = const Uuid(),
     Duration minBackoff = const Duration(seconds: 2),
@@ -50,6 +52,7 @@ class SyncService {
   final KeyExchangeRepository keyExchangeRepository;
   final RemoteCoordinationService coordination;
   final PeerTransportFactory transportFactory;
+  final SyncRelayService? relayService;
   final Uuid _uuid;
   final Duration _minBackoff;
   final Duration _maxBackoff;
@@ -59,6 +62,8 @@ class SyncService {
   final _activeSessions = <String, Future<void>>{};
   final _sharedKeyDeviceIds = <String>{};
   StreamSubscription<CoordinationSignal>? _signalSub;
+  StreamSubscription<void>? _relaySub;
+  StreamSubscription<void>? _eventSub;
   Timer? _retryTimer;
   Timer? _pollTimer;
   SyncStatus _current = SyncStatus.offline;
@@ -73,6 +78,33 @@ class SyncService {
   Future<void> start() async {
     if (_signalSub != null) return;
     _stopped = false;
+    final relay = relayService;
+    if (relay != null) {
+      _relaySub = relay
+          .watchShopEvents(shopId)
+          .listen(
+            (_) => unawaited(syncNow()),
+            onError: (Object error, StackTrace stackTrace) {
+              AppLogger.error(
+                operation: 'sync_relay.watch',
+                error: error,
+                stackTrace: stackTrace,
+              );
+            },
+          );
+    }
+    _eventSub = ledger
+        .watchEventAppends(shopId)
+        .listen(
+          (_) => unawaited(syncNow()),
+          onError: (Object error, StackTrace stackTrace) {
+            AppLogger.error(
+              operation: 'sync_event.watch',
+              error: error,
+              stackTrace: stackTrace,
+            );
+          },
+        );
     _signalSub = coordination
         .watchSignals(shopId: shopId, deviceId: deviceId)
         .listen(
@@ -97,6 +129,10 @@ class SyncService {
     _pollTimer = null;
     await _signalSub?.cancel();
     _signalSub = null;
+    await _relaySub?.cancel();
+    _relaySub = null;
+    await _eventSub?.cancel();
+    _eventSub = null;
   }
 
   /// Performs one anti-entropy pass with an available peer, if any.
@@ -110,6 +146,31 @@ class SyncService {
       ),
     );
     try {
+      var sentCount = 0;
+      var receivedCount = 0;
+      var appliedCount = 0;
+      var snapshotApplied = false;
+      Object? relayError;
+      if (relayService != null) {
+        try {
+          final counts = await relayService!.runOnce(
+            shopId: shopId,
+            deviceId: deviceId,
+          );
+          sentCount = counts.sent;
+          receivedCount = counts.received;
+          appliedCount = counts.applied;
+          snapshotApplied = counts.snapshotApplied;
+        } catch (error, stackTrace) {
+          relayError = error;
+          AppLogger.error(
+            operation: 'sync_relay.run',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }
+
       final peers = await keyExchangeRepository.fetchApprovedDeviceKeys(shopId);
       if (isAdministrator) {
         unawaited(_shareShopKeyWithPeers(peers));
@@ -122,12 +183,30 @@ class SyncService {
           .toList(growable: false);
       if (candidates.isEmpty) {
         _attempt = 0;
-        _setStatus(
-          const SyncStatus(
-            phase: SyncStatusPhase.waitingForPeer,
-            message: 'No approved peer devices yet.',
-          ),
-        );
+        if (relayError == null && relayService != null) {
+          _setStatus(
+            SyncStatus(
+              phase: SyncStatusPhase.upToDate,
+              message:
+                  'Relay synced — sent $sentCount, received $receivedCount, '
+                  'applied $appliedCount'
+                  '${snapshotApplied ? ', snapshot updated' : ''}',
+              lastSyncedAt: DateTime.now().toUtc(),
+            ),
+          );
+        } else {
+          _setStatus(
+            SyncStatus(
+              phase: relayError == null
+                  ? SyncStatusPhase.waitingForPeer
+                  : SyncStatusPhase.error,
+              message: relayError == null
+                  ? 'No approved peer devices yet.'
+                  : 'Relay sync failed.',
+              error: relayError,
+            ),
+          );
+        }
         return null;
       }
 
@@ -145,8 +224,11 @@ class SyncService {
             SyncStatus(
               phase: SyncStatusPhase.upToDate,
               message:
-                  'Up to date — sent ${result.sentCount}, received '
-                  '${result.receivedCount}, applied ${result.appliedCount}',
+                  'Synced — sent '
+                  '${sentCount + result.sentCount}, received '
+                  '${receivedCount + result.receivedCount}, applied '
+                  '${appliedCount + result.appliedCount}'
+                  '${snapshotApplied ? ', snapshot updated' : ''}',
               lastSyncedAt: DateTime.now().toUtc(),
             ),
           );
@@ -154,12 +236,28 @@ class SyncService {
         }
         lastError = result?.error;
       }
+      if (relayError == null && relayService != null) {
+        _setStatus(
+          SyncStatus(
+            phase: SyncStatusPhase.upToDate,
+            message:
+                'Relay synced — sent $sentCount, received $receivedCount, '
+                'applied $appliedCount'
+                '${snapshotApplied ? ', snapshot updated' : ''}. '
+                'Direct sync will retry.',
+            lastSyncedAt: DateTime.now().toUtc(),
+            error: lastError,
+          ),
+        );
+        _scheduleRetry();
+        return null;
+      }
       _attempt++;
       _setStatus(
         SyncStatus(
           phase: SyncStatusPhase.error,
           message: 'Sync failed. Will retry shortly.',
-          error: lastError,
+          error: relayError ?? lastError,
         ),
       );
       _scheduleRetry();

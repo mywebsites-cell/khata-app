@@ -264,6 +264,20 @@ class ShopEventBaselines extends Table {
   ];
 }
 
+class ShopSyncSnapshotStates extends Table {
+  TextColumn get shopId =>
+      text().references(Shops, #id, onDelete: KeyAction.cascade)();
+  TextColumn get snapshotId => text()();
+  IntColumn get generation => integer()();
+  IntColumn get appliedAtUtcMicros => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {shopId};
+
+  @override
+  List<String> get customConstraints => ['CHECK (generation > 0)'];
+}
+
 @DataClassName('EventEntityHeadData')
 class EventEntityHeads extends Table {
   TextColumn get shopId =>
@@ -311,6 +325,7 @@ class QuarantinedEvents extends Table {
     ProcessedEvents,
     EventAttachments,
     ShopEventBaselines,
+    ShopSyncSnapshotStates,
     EventEntityHeads,
     QuarantinedEvents,
   ],
@@ -365,7 +380,7 @@ class KhataDatabase extends _$KhataDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -385,6 +400,9 @@ class KhataDatabase extends _$KhataDatabase {
         await migrator.createTable(eventEntityHeads);
         await migrator.createTable(quarantinedEvents);
         await _createEventImmutabilityTriggers();
+      }
+      if (from < 3 && to >= 3) {
+        await migrator.createTable(shopSyncSnapshotStates);
       }
     },
     beforeOpen: (details) async {

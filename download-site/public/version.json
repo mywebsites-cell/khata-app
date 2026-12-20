@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0+4011",
+  "version": "1.1.1+4012",
   "downloadUrl": "https://khata-app-download-site.vercel.app/khata.apk",
-  "releaseNotes": "The manual sync result now shows how many records were sent, received, and applied. Invitation-based first-device approval and automatic key sharing remain included."
+  "releaseNotes": "Adds durable retryable cleanup for old relay attachments and replaced snapshots. Sync still keeps the latest shop snapshot and supports offline catch-up."
 }

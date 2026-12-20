@@ -68,22 +68,23 @@ void main() {
       shopKeyManager: shopKeyManager,
       remoteCoordinationService: coordination,
       peerTransportFactory: transportFactory,
-      syncServiceFactory: ({
-        required String shopId,
-        required String deviceId,
-        bool isAdministrator = false,
-      }) {
-        return SyncService(
-          shopId: shopId,
-          deviceId: deviceId,
-          isAdministrator: isAdministrator,
-          ledger: eventLedger,
-          keyManager: shopKeyManager,
-          keyExchangeRepository: keyExchange,
-          coordination: coordination,
-          transportFactory: transportFactory,
-        );
-      },
+      syncServiceFactory:
+          ({
+            required String shopId,
+            required String deviceId,
+            bool isAdministrator = false,
+          }) {
+            return SyncService(
+              shopId: shopId,
+              deviceId: deviceId,
+              isAdministrator: isAdministrator,
+              ledger: eventLedger,
+              keyManager: shopKeyManager,
+              keyExchangeRepository: keyExchange,
+              coordination: coordination,
+              transportFactory: transportFactory,
+            );
+          },
     );
 
     await tester.pumpWidget(KhataApp(dependencies: dependencies));
@@ -116,6 +117,9 @@ class _FakeDeviceIdentityRepository implements DeviceIdentityRepository {
 }
 
 class _FakeEventLedgerRepository implements EventLedgerRepository {
+  @override
+  Stream<void> watchEventAppends(String shopId) => const Stream<void>.empty();
+
   @override
   Future<int> applyDeferredEvents(String shopId) async => 0;
 

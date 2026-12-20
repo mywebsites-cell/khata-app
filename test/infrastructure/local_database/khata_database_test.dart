@@ -11,7 +11,7 @@ void main() {
     final database = KhataDatabase(NativeDatabase.memory());
     addTearDown(database.close);
 
-    expect(database.schemaVersion, 2);
+    expect(database.schemaVersion, 3);
     final foreignKeys = await database
         .customSelect('PRAGMA foreign_keys')
         .getSingle();
@@ -19,78 +19,83 @@ void main() {
     expect(await database.select(database.shops).get(), isEmpty);
   });
 
-  test('upgrades a version 1 database without losing existing records', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'khata_db_migration_test_',
-    );
-    final databaseFile = File(path.join(directory.path, 'khata.sqlite'));
-    var database = KhataDatabase(NativeDatabase(databaseFile));
+  test(
+    'upgrades a version 1 database without losing existing records',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'khata_db_migration_test_',
+      );
+      final databaseFile = File(path.join(directory.path, 'khata.sqlite'));
+      var database = KhataDatabase(NativeDatabase(databaseFile));
 
-    try {
-      await _insertShop(database, 'shop-legacy');
-      await database.into(database.customers).insert(
-        CustomersCompanion.insert(
-          id: 'customer-legacy',
-          shopId: 'shop-legacy',
-          name: 'Legacy Customer',
-          balanceMinor: const Value(1250),
-          createdAtUtcMicros: 10,
-          updatedAtUtcMicros: 20,
-        ),
-      );
-      await database.into(database.entries).insert(
-        EntriesCompanion.insert(
-          id: 'entry-legacy',
-          shopId: 'shop-legacy',
-          customerId: 'customer-legacy',
-          type: 'due',
-          amountMinor: 1250,
-          createdAtUtcMicros: 10,
-        ),
-      );
+      try {
+        await _insertShop(database, 'shop-legacy');
+        await database
+            .into(database.customers)
+            .insert(
+              CustomersCompanion.insert(
+                id: 'customer-legacy',
+                shopId: 'shop-legacy',
+                name: 'Legacy Customer',
+                balanceMinor: const Value(1250),
+                createdAtUtcMicros: 10,
+                updatedAtUtcMicros: 20,
+              ),
+            );
+        await database
+            .into(database.entries)
+            .insert(
+              EntriesCompanion.insert(
+                id: 'entry-legacy',
+                shopId: 'shop-legacy',
+                customerId: 'customer-legacy',
+                type: 'due',
+                amountMinor: 1250,
+                createdAtUtcMicros: 10,
+              ),
+            );
 
-      await database.customStatement('DROP TRIGGER sync_events_no_update');
-      await database.customStatement('DROP TRIGGER sync_events_no_delete');
-      await database.customStatement(
-        'DROP TRIGGER quarantined_events_no_update',
-      );
-      await database.customStatement(
-        'DROP TRIGGER quarantined_events_no_delete',
-      );
-      for (final table in [
-        'event_entity_heads',
-        'event_attachments',
-        'sync_event_outbox',
-        'processed_events',
-        'quarantined_events',
-        'shop_event_baselines',
-        'sync_events',
-        'device_sequences',
-        'local_device_identities',
-      ]) {
-        await database.customStatement('DROP TABLE $table');
+        await database.customStatement('DROP TRIGGER sync_events_no_update');
+        await database.customStatement('DROP TRIGGER sync_events_no_delete');
+        await database.customStatement(
+          'DROP TRIGGER quarantined_events_no_update',
+        );
+        await database.customStatement(
+          'DROP TRIGGER quarantined_events_no_delete',
+        );
+        for (final table in [
+          'event_entity_heads',
+          'event_attachments',
+          'sync_event_outbox',
+          'processed_events',
+          'quarantined_events',
+          'shop_event_baselines',
+          'sync_events',
+          'device_sequences',
+          'local_device_identities',
+        ]) {
+          await database.customStatement('DROP TABLE $table');
+        }
+        await database.customStatement('PRAGMA user_version = 1');
+        await database.close();
+
+        database = KhataDatabase(NativeDatabase(databaseFile));
+        final customer = await database.select(database.customers).getSingle();
+        expect(database.schemaVersion, 3);
+        expect(customer.name, 'Legacy Customer');
+        expect(customer.balanceMinor, 1250);
+        expect(
+          (await database.select(database.entries).getSingle()).id,
+          'entry-legacy',
+        );
+        expect(await database.select(database.syncEvents).get(), isEmpty);
+        expect(await database.select(database.deviceSequences).get(), isEmpty);
+      } finally {
+        await database.close();
+        await directory.delete(recursive: true);
       }
-      await database.customStatement('PRAGMA user_version = 1');
-      await database.close();
-
-      database = KhataDatabase(NativeDatabase(databaseFile));
-      final customer = await database
-          .select(database.customers)
-          .getSingle();
-      expect(database.schemaVersion, 2);
-      expect(customer.name, 'Legacy Customer');
-      expect(customer.balanceMinor, 1250);
-      expect(
-        (await database.select(database.entries).getSingle()).id,
-        'entry-legacy',
-      );
-      expect(await database.select(database.syncEvents).get(), isEmpty);
-      expect(await database.select(database.deviceSequences).get(), isEmpty);
-    } finally {
-      await database.close();
-      await directory.delete(recursive: true);
-    }
-  });
+    },
+  );
 
   test('persists records across closing and reopening the database', () async {
     final directory = await Directory.systemTemp.createTemp('khata_db_test_');

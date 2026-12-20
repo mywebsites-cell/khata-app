@@ -586,8 +586,14 @@ class _FakeAttachmentStore implements LocalAttachmentStore {
   Future<String> saveImportedAttachment(
     Uint8List bytes, {
     required String stableKey,
+    String contentType = 'image/jpeg',
   }) async {
-    final file = File(path.join(directory!.path, '$stableKey.jpg'));
+    final extension = switch (contentType) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      _ => 'jpg',
+    };
+    final file = File(path.join(directory!.path, '$stableKey.$extension'));
     await file.writeAsBytes(bytes, flush: true);
     return file.path;
   }

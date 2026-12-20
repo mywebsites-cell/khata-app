@@ -5634,6 +5634,341 @@ class ShopEventBaselinesCompanion
   }
 }
 
+class $ShopSyncSnapshotStatesTable extends ShopSyncSnapshotStates
+    with TableInfo<$ShopSyncSnapshotStatesTable, ShopSyncSnapshotState> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ShopSyncSnapshotStatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _shopIdMeta = const VerificationMeta('shopId');
+  @override
+  late final GeneratedColumn<String> shopId = GeneratedColumn<String>(
+    'shop_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES shops (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _snapshotIdMeta = const VerificationMeta(
+    'snapshotId',
+  );
+  @override
+  late final GeneratedColumn<String> snapshotId = GeneratedColumn<String>(
+    'snapshot_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _generationMeta = const VerificationMeta(
+    'generation',
+  );
+  @override
+  late final GeneratedColumn<int> generation = GeneratedColumn<int>(
+    'generation',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _appliedAtUtcMicrosMeta =
+      const VerificationMeta('appliedAtUtcMicros');
+  @override
+  late final GeneratedColumn<int> appliedAtUtcMicros = GeneratedColumn<int>(
+    'applied_at_utc_micros',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    shopId,
+    snapshotId,
+    generation,
+    appliedAtUtcMicros,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'shop_sync_snapshot_states';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ShopSyncSnapshotState> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('shop_id')) {
+      context.handle(
+        _shopIdMeta,
+        shopId.isAcceptableOrUnknown(data['shop_id']!, _shopIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_shopIdMeta);
+    }
+    if (data.containsKey('snapshot_id')) {
+      context.handle(
+        _snapshotIdMeta,
+        snapshotId.isAcceptableOrUnknown(data['snapshot_id']!, _snapshotIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotIdMeta);
+    }
+    if (data.containsKey('generation')) {
+      context.handle(
+        _generationMeta,
+        generation.isAcceptableOrUnknown(data['generation']!, _generationMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_generationMeta);
+    }
+    if (data.containsKey('applied_at_utc_micros')) {
+      context.handle(
+        _appliedAtUtcMicrosMeta,
+        appliedAtUtcMicros.isAcceptableOrUnknown(
+          data['applied_at_utc_micros']!,
+          _appliedAtUtcMicrosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_appliedAtUtcMicrosMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {shopId};
+  @override
+  ShopSyncSnapshotState map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ShopSyncSnapshotState(
+      shopId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}shop_id'],
+      )!,
+      snapshotId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot_id'],
+      )!,
+      generation: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}generation'],
+      )!,
+      appliedAtUtcMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}applied_at_utc_micros'],
+      )!,
+    );
+  }
+
+  @override
+  $ShopSyncSnapshotStatesTable createAlias(String alias) {
+    return $ShopSyncSnapshotStatesTable(attachedDatabase, alias);
+  }
+}
+
+class ShopSyncSnapshotState extends DataClass
+    implements Insertable<ShopSyncSnapshotState> {
+  final String shopId;
+  final String snapshotId;
+  final int generation;
+  final int appliedAtUtcMicros;
+  const ShopSyncSnapshotState({
+    required this.shopId,
+    required this.snapshotId,
+    required this.generation,
+    required this.appliedAtUtcMicros,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['shop_id'] = Variable<String>(shopId);
+    map['snapshot_id'] = Variable<String>(snapshotId);
+    map['generation'] = Variable<int>(generation);
+    map['applied_at_utc_micros'] = Variable<int>(appliedAtUtcMicros);
+    return map;
+  }
+
+  ShopSyncSnapshotStatesCompanion toCompanion(bool nullToAbsent) {
+    return ShopSyncSnapshotStatesCompanion(
+      shopId: Value(shopId),
+      snapshotId: Value(snapshotId),
+      generation: Value(generation),
+      appliedAtUtcMicros: Value(appliedAtUtcMicros),
+    );
+  }
+
+  factory ShopSyncSnapshotState.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ShopSyncSnapshotState(
+      shopId: serializer.fromJson<String>(json['shopId']),
+      snapshotId: serializer.fromJson<String>(json['snapshotId']),
+      generation: serializer.fromJson<int>(json['generation']),
+      appliedAtUtcMicros: serializer.fromJson<int>(json['appliedAtUtcMicros']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'shopId': serializer.toJson<String>(shopId),
+      'snapshotId': serializer.toJson<String>(snapshotId),
+      'generation': serializer.toJson<int>(generation),
+      'appliedAtUtcMicros': serializer.toJson<int>(appliedAtUtcMicros),
+    };
+  }
+
+  ShopSyncSnapshotState copyWith({
+    String? shopId,
+    String? snapshotId,
+    int? generation,
+    int? appliedAtUtcMicros,
+  }) => ShopSyncSnapshotState(
+    shopId: shopId ?? this.shopId,
+    snapshotId: snapshotId ?? this.snapshotId,
+    generation: generation ?? this.generation,
+    appliedAtUtcMicros: appliedAtUtcMicros ?? this.appliedAtUtcMicros,
+  );
+  ShopSyncSnapshotState copyWithCompanion(
+    ShopSyncSnapshotStatesCompanion data,
+  ) {
+    return ShopSyncSnapshotState(
+      shopId: data.shopId.present ? data.shopId.value : this.shopId,
+      snapshotId: data.snapshotId.present
+          ? data.snapshotId.value
+          : this.snapshotId,
+      generation: data.generation.present
+          ? data.generation.value
+          : this.generation,
+      appliedAtUtcMicros: data.appliedAtUtcMicros.present
+          ? data.appliedAtUtcMicros.value
+          : this.appliedAtUtcMicros,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShopSyncSnapshotState(')
+          ..write('shopId: $shopId, ')
+          ..write('snapshotId: $snapshotId, ')
+          ..write('generation: $generation, ')
+          ..write('appliedAtUtcMicros: $appliedAtUtcMicros')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(shopId, snapshotId, generation, appliedAtUtcMicros);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ShopSyncSnapshotState &&
+          other.shopId == this.shopId &&
+          other.snapshotId == this.snapshotId &&
+          other.generation == this.generation &&
+          other.appliedAtUtcMicros == this.appliedAtUtcMicros);
+}
+
+class ShopSyncSnapshotStatesCompanion
+    extends UpdateCompanion<ShopSyncSnapshotState> {
+  final Value<String> shopId;
+  final Value<String> snapshotId;
+  final Value<int> generation;
+  final Value<int> appliedAtUtcMicros;
+  final Value<int> rowid;
+  const ShopSyncSnapshotStatesCompanion({
+    this.shopId = const Value.absent(),
+    this.snapshotId = const Value.absent(),
+    this.generation = const Value.absent(),
+    this.appliedAtUtcMicros = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ShopSyncSnapshotStatesCompanion.insert({
+    required String shopId,
+    required String snapshotId,
+    required int generation,
+    required int appliedAtUtcMicros,
+    this.rowid = const Value.absent(),
+  }) : shopId = Value(shopId),
+       snapshotId = Value(snapshotId),
+       generation = Value(generation),
+       appliedAtUtcMicros = Value(appliedAtUtcMicros);
+  static Insertable<ShopSyncSnapshotState> custom({
+    Expression<String>? shopId,
+    Expression<String>? snapshotId,
+    Expression<int>? generation,
+    Expression<int>? appliedAtUtcMicros,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (shopId != null) 'shop_id': shopId,
+      if (snapshotId != null) 'snapshot_id': snapshotId,
+      if (generation != null) 'generation': generation,
+      if (appliedAtUtcMicros != null)
+        'applied_at_utc_micros': appliedAtUtcMicros,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ShopSyncSnapshotStatesCompanion copyWith({
+    Value<String>? shopId,
+    Value<String>? snapshotId,
+    Value<int>? generation,
+    Value<int>? appliedAtUtcMicros,
+    Value<int>? rowid,
+  }) {
+    return ShopSyncSnapshotStatesCompanion(
+      shopId: shopId ?? this.shopId,
+      snapshotId: snapshotId ?? this.snapshotId,
+      generation: generation ?? this.generation,
+      appliedAtUtcMicros: appliedAtUtcMicros ?? this.appliedAtUtcMicros,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (shopId.present) {
+      map['shop_id'] = Variable<String>(shopId.value);
+    }
+    if (snapshotId.present) {
+      map['snapshot_id'] = Variable<String>(snapshotId.value);
+    }
+    if (generation.present) {
+      map['generation'] = Variable<int>(generation.value);
+    }
+    if (appliedAtUtcMicros.present) {
+      map['applied_at_utc_micros'] = Variable<int>(appliedAtUtcMicros.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShopSyncSnapshotStatesCompanion(')
+          ..write('shopId: $shopId, ')
+          ..write('snapshotId: $snapshotId, ')
+          ..write('generation: $generation, ')
+          ..write('appliedAtUtcMicros: $appliedAtUtcMicros, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $EventEntityHeadsTable extends EventEntityHeads
     with TableInfo<$EventEntityHeadsTable, EventEntityHeadData> {
   @override
@@ -6524,6 +6859,8 @@ abstract class _$KhataDatabase extends GeneratedDatabase {
   );
   late final $ShopEventBaselinesTable shopEventBaselines =
       $ShopEventBaselinesTable(this);
+  late final $ShopSyncSnapshotStatesTable shopSyncSnapshotStates =
+      $ShopSyncSnapshotStatesTable(this);
   late final $EventEntityHeadsTable eventEntityHeads = $EventEntityHeadsTable(
     this,
   );
@@ -6565,6 +6902,7 @@ abstract class _$KhataDatabase extends GeneratedDatabase {
     processedEvents,
     eventAttachments,
     shopEventBaselines,
+    shopSyncSnapshotStates,
     eventEntityHeads,
     quarantinedEvents,
     customersShopUpdatedIdx,
@@ -6602,6 +6940,15 @@ abstract class _$KhataDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('device_sequences', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'shops',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [
+        TableUpdate('shop_sync_snapshot_states', kind: UpdateKind.delete),
+      ],
     ),
   ]);
 }
@@ -6780,6 +7127,34 @@ final class $$ShopsTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _shopEventBaselinesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ShopSyncSnapshotStatesTable,
+    List<ShopSyncSnapshotState>
+  >
+  _shopSyncSnapshotStatesRefsTable(_$KhataDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.shopSyncSnapshotStates,
+        aliasName: $_aliasNameGenerator(
+          db.shops.id,
+          db.shopSyncSnapshotStates.shopId,
+        ),
+      );
+
+  $$ShopSyncSnapshotStatesTableProcessedTableManager
+  get shopSyncSnapshotStatesRefs {
+    final manager = $$ShopSyncSnapshotStatesTableTableManager(
+      $_db,
+      $_db.shopSyncSnapshotStates,
+    ).filter((f) => f.shopId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _shopSyncSnapshotStatesRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -7032,6 +7407,32 @@ class $$ShopsTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> shopSyncSnapshotStatesRefs(
+    Expression<bool> Function($$ShopSyncSnapshotStatesTableFilterComposer f) f,
+  ) {
+    final $$ShopSyncSnapshotStatesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.shopSyncSnapshotStates,
+          getReferencedColumn: (t) => t.shopId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ShopSyncSnapshotStatesTableFilterComposer(
+                $db: $db,
+                $table: $db.shopSyncSnapshotStates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 
@@ -7331,6 +7732,32 @@ class $$ShopsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> shopSyncSnapshotStatesRefs<T extends Object>(
+    Expression<T> Function($$ShopSyncSnapshotStatesTableAnnotationComposer a) f,
+  ) {
+    final $$ShopSyncSnapshotStatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.shopSyncSnapshotStates,
+          getReferencedColumn: (t) => t.shopId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ShopSyncSnapshotStatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.shopSyncSnapshotStates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
   Expression<T> eventEntityHeadsRefs<T extends Object>(
     Expression<T> Function($$EventEntityHeadsTableAnnotationComposer a) f,
   ) {
@@ -7378,6 +7805,7 @@ class $$ShopsTableTableManager
             bool syncEventsRefs,
             bool processedEventsRefs,
             bool shopEventBaselinesRefs,
+            bool shopSyncSnapshotStatesRefs,
             bool eventEntityHeadsRefs,
           })
         > {
@@ -7451,6 +7879,7 @@ class $$ShopsTableTableManager
                 syncEventsRefs = false,
                 processedEventsRefs = false,
                 shopEventBaselinesRefs = false,
+                shopSyncSnapshotStatesRefs = false,
                 eventEntityHeadsRefs = false,
               }) {
                 return PrefetchHooks(
@@ -7463,6 +7892,7 @@ class $$ShopsTableTableManager
                     if (syncEventsRefs) db.syncEvents,
                     if (processedEventsRefs) db.processedEvents,
                     if (shopEventBaselinesRefs) db.shopEventBaselines,
+                    if (shopSyncSnapshotStatesRefs) db.shopSyncSnapshotStates,
                     if (eventEntityHeadsRefs) db.eventEntityHeads,
                   ],
                   addJoins: null,
@@ -7607,6 +8037,27 @@ class $$ShopsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (shopSyncSnapshotStatesRefs)
+                        await $_getPrefetchedData<
+                          Shop,
+                          $ShopsTable,
+                          ShopSyncSnapshotState
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ShopsTableReferences
+                              ._shopSyncSnapshotStatesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ShopsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).shopSyncSnapshotStatesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.shopId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (eventEntityHeadsRefs)
                         await $_getPrefetchedData<
                           Shop,
@@ -7656,6 +8107,7 @@ typedef $$ShopsTableProcessedTableManager =
         bool syncEventsRefs,
         bool processedEventsRefs,
         bool shopEventBaselinesRefs,
+        bool shopSyncSnapshotStatesRefs,
         bool eventEntityHeadsRefs,
       })
     >;
@@ -12033,6 +12485,333 @@ typedef $$ShopEventBaselinesTableProcessedTableManager =
       ShopEventBaselineData,
       PrefetchHooks Function({bool shopId})
     >;
+typedef $$ShopSyncSnapshotStatesTableCreateCompanionBuilder =
+    ShopSyncSnapshotStatesCompanion Function({
+      required String shopId,
+      required String snapshotId,
+      required int generation,
+      required int appliedAtUtcMicros,
+      Value<int> rowid,
+    });
+typedef $$ShopSyncSnapshotStatesTableUpdateCompanionBuilder =
+    ShopSyncSnapshotStatesCompanion Function({
+      Value<String> shopId,
+      Value<String> snapshotId,
+      Value<int> generation,
+      Value<int> appliedAtUtcMicros,
+      Value<int> rowid,
+    });
+
+final class $$ShopSyncSnapshotStatesTableReferences
+    extends
+        BaseReferences<
+          _$KhataDatabase,
+          $ShopSyncSnapshotStatesTable,
+          ShopSyncSnapshotState
+        > {
+  $$ShopSyncSnapshotStatesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ShopsTable _shopIdTable(_$KhataDatabase db) => db.shops.createAlias(
+    $_aliasNameGenerator(db.shopSyncSnapshotStates.shopId, db.shops.id),
+  );
+
+  $$ShopsTableProcessedTableManager get shopId {
+    final $_column = $_itemColumn<String>('shop_id')!;
+
+    final manager = $$ShopsTableTableManager(
+      $_db,
+      $_db.shops,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_shopIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ShopSyncSnapshotStatesTableFilterComposer
+    extends Composer<_$KhataDatabase, $ShopSyncSnapshotStatesTable> {
+  $$ShopSyncSnapshotStatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get snapshotId => $composableBuilder(
+    column: $table.snapshotId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get appliedAtUtcMicros => $composableBuilder(
+    column: $table.appliedAtUtcMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ShopsTableFilterComposer get shopId {
+    final $$ShopsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.shopId,
+      referencedTable: $db.shops,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShopsTableFilterComposer(
+            $db: $db,
+            $table: $db.shops,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShopSyncSnapshotStatesTableOrderingComposer
+    extends Composer<_$KhataDatabase, $ShopSyncSnapshotStatesTable> {
+  $$ShopSyncSnapshotStatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get snapshotId => $composableBuilder(
+    column: $table.snapshotId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get appliedAtUtcMicros => $composableBuilder(
+    column: $table.appliedAtUtcMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ShopsTableOrderingComposer get shopId {
+    final $$ShopsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.shopId,
+      referencedTable: $db.shops,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShopsTableOrderingComposer(
+            $db: $db,
+            $table: $db.shops,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShopSyncSnapshotStatesTableAnnotationComposer
+    extends Composer<_$KhataDatabase, $ShopSyncSnapshotStatesTable> {
+  $$ShopSyncSnapshotStatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get snapshotId => $composableBuilder(
+    column: $table.snapshotId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get appliedAtUtcMicros => $composableBuilder(
+    column: $table.appliedAtUtcMicros,
+    builder: (column) => column,
+  );
+
+  $$ShopsTableAnnotationComposer get shopId {
+    final $$ShopsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.shopId,
+      referencedTable: $db.shops,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShopsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.shops,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShopSyncSnapshotStatesTableTableManager
+    extends
+        RootTableManager<
+          _$KhataDatabase,
+          $ShopSyncSnapshotStatesTable,
+          ShopSyncSnapshotState,
+          $$ShopSyncSnapshotStatesTableFilterComposer,
+          $$ShopSyncSnapshotStatesTableOrderingComposer,
+          $$ShopSyncSnapshotStatesTableAnnotationComposer,
+          $$ShopSyncSnapshotStatesTableCreateCompanionBuilder,
+          $$ShopSyncSnapshotStatesTableUpdateCompanionBuilder,
+          (ShopSyncSnapshotState, $$ShopSyncSnapshotStatesTableReferences),
+          ShopSyncSnapshotState,
+          PrefetchHooks Function({bool shopId})
+        > {
+  $$ShopSyncSnapshotStatesTableTableManager(
+    _$KhataDatabase db,
+    $ShopSyncSnapshotStatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ShopSyncSnapshotStatesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ShopSyncSnapshotStatesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ShopSyncSnapshotStatesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> shopId = const Value.absent(),
+                Value<String> snapshotId = const Value.absent(),
+                Value<int> generation = const Value.absent(),
+                Value<int> appliedAtUtcMicros = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ShopSyncSnapshotStatesCompanion(
+                shopId: shopId,
+                snapshotId: snapshotId,
+                generation: generation,
+                appliedAtUtcMicros: appliedAtUtcMicros,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String shopId,
+                required String snapshotId,
+                required int generation,
+                required int appliedAtUtcMicros,
+                Value<int> rowid = const Value.absent(),
+              }) => ShopSyncSnapshotStatesCompanion.insert(
+                shopId: shopId,
+                snapshotId: snapshotId,
+                generation: generation,
+                appliedAtUtcMicros: appliedAtUtcMicros,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$ShopSyncSnapshotStatesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({shopId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (shopId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.shopId,
+                                referencedTable:
+                                    $$ShopSyncSnapshotStatesTableReferences
+                                        ._shopIdTable(db),
+                                referencedColumn:
+                                    $$ShopSyncSnapshotStatesTableReferences
+                                        ._shopIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ShopSyncSnapshotStatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$KhataDatabase,
+      $ShopSyncSnapshotStatesTable,
+      ShopSyncSnapshotState,
+      $$ShopSyncSnapshotStatesTableFilterComposer,
+      $$ShopSyncSnapshotStatesTableOrderingComposer,
+      $$ShopSyncSnapshotStatesTableAnnotationComposer,
+      $$ShopSyncSnapshotStatesTableCreateCompanionBuilder,
+      $$ShopSyncSnapshotStatesTableUpdateCompanionBuilder,
+      (ShopSyncSnapshotState, $$ShopSyncSnapshotStatesTableReferences),
+      ShopSyncSnapshotState,
+      PrefetchHooks Function({bool shopId})
+    >;
 typedef $$EventEntityHeadsTableCreateCompanionBuilder =
     EventEntityHeadsCompanion Function({
       required String shopId,
@@ -12744,6 +13523,11 @@ class $KhataDatabaseManager {
       $$EventAttachmentsTableTableManager(_db, _db.eventAttachments);
   $$ShopEventBaselinesTableTableManager get shopEventBaselines =>
       $$ShopEventBaselinesTableTableManager(_db, _db.shopEventBaselines);
+  $$ShopSyncSnapshotStatesTableTableManager get shopSyncSnapshotStates =>
+      $$ShopSyncSnapshotStatesTableTableManager(
+        _db,
+        _db.shopSyncSnapshotStates,
+      );
   $$EventEntityHeadsTableTableManager get eventEntityHeads =>
       $$EventEntityHeadsTableTableManager(_db, _db.eventEntityHeads);
   $$QuarantinedEventsTableTableManager get quarantinedEvents =>

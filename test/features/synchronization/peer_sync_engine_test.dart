@@ -294,6 +294,9 @@ class _MemoryLedger implements EventLedgerRepository {
   final Map<String, String> _outbox = {};
   final Map<String, Uint8List> _attachments = {};
 
+  @override
+  Stream<void> watchEventAppends(String shopId) => const Stream<void>.empty();
+
   /// When true, [deviceSequenceCheckpoints] reports no progress, simulating a
   /// device whose checkpoint index was lost while its events remain applied.
   bool reportEmptyCheckpoints = false;

@@ -8,6 +8,7 @@ abstract interface class LocalAttachmentStore {
   Future<String> saveImportedAttachment(
     Uint8List bytes, {
     required String stableKey,
+    String contentType = 'image/jpeg',
   });
 
   Future<void> deleteAttachment(String localPath);

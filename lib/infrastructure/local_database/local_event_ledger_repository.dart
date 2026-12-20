@@ -22,6 +22,16 @@ class LocalEventLedgerRepository implements EventLedgerRepository {
   final LocalAttachmentStore _attachmentStore;
 
   @override
+  Stream<void> watchEventAppends(String shopId) {
+    return (_database.select(_database.syncEvents)
+          ..where((row) => row.shopId.equals(shopId))
+          ..orderBy([(row) => OrderingTerm.desc(row.createdAtUtcMicros)])
+          ..limit(1))
+        .watch()
+        .map((_) {});
+  }
+
+  @override
   Future<List<SyncEvent>> pendingEvents(String shopId, {int limit = 100}) {
     if (limit <= 0 || limit > 1000) {
       throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 1000.');
@@ -74,12 +84,10 @@ class LocalEventLedgerRepository implements EventLedgerRepository {
       operation: 'event_ledger.checkpoints',
       fallbackMessage: 'Unable to load synchronization state.',
       action: () async {
-        final rows = await (_database.select(_database.deviceSequences)
-              ..where((row) => row.shopId.equals(shopId)))
-            .get();
-        return {
-          for (final row in rows) row.deviceId: row.lastSequence,
-        };
+        final rows = await (_database.select(
+          _database.deviceSequences,
+        )..where((row) => row.shopId.equals(shopId))).get();
+        return {for (final row in rows) row.deviceId: row.lastSequence};
       },
     );
   }
@@ -98,18 +106,17 @@ class LocalEventLedgerRepository implements EventLedgerRepository {
       operation: 'event_ledger.events_since',
       fallbackMessage: 'Unable to load missing changes.',
       action: () async {
-        final rows = await (_database.select(_database.syncEvents)
-              ..where(
-                (row) =>
-                    row.shopId.equals(shopId) &
-                    row.deviceId.equals(deviceId) &
-                    row.sequence.isBiggerThanValue(afterSequence),
-              )
-              ..orderBy([
-                (row) => OrderingTerm.asc(row.sequence),
-              ])
-              ..limit(limit))
-            .get();
+        final rows =
+            await (_database.select(_database.syncEvents)
+                  ..where(
+                    (row) =>
+                        row.shopId.equals(shopId) &
+                        row.deviceId.equals(deviceId) &
+                        row.sequence.isBiggerThanValue(afterSequence),
+                  )
+                  ..orderBy([(row) => OrderingTerm.asc(row.sequence)])
+                  ..limit(limit))
+                .get();
         return rows
             .map((row) {
               final event = _fromData(row);
@@ -330,6 +337,7 @@ class LocalEventLedgerRepository implements EventLedgerRepository {
         final localPath = await _attachmentStore.saveImportedAttachment(
           bytes,
           stableKey: stableKey,
+          contentType: contentType,
         );
         try {
           final savedFile = File(localPath);
@@ -477,7 +485,17 @@ class LocalEventLedgerRepository implements EventLedgerRepository {
       )..where((row) => row.eventId.equals(event.eventId))).getSingleOrNull();
       if (existing != null) {
         if (existing.integritySha256 == event.integritySha256) {
-          return EventApplicationOutcome.duplicate;
+          final processed =
+              await (_database.select(_database.processedEvents)
+                    ..where((row) => row.eventId.equals(event.eventId)))
+                  .getSingleOrNull();
+          return switch (processed?.outcome) {
+            'applied' => EventApplicationOutcome.duplicate,
+            'deferred' => EventApplicationOutcome.deferred,
+            'rejected' => EventApplicationOutcome.rejected,
+            'quarantined' => EventApplicationOutcome.quarantined,
+            _ => EventApplicationOutcome.deferred,
+          };
         }
         await _insertQuarantine(
           event.shopId,
@@ -509,6 +527,17 @@ class LocalEventLedgerRepository implements EventLedgerRepository {
           event.eventId,
         );
         return EventApplicationOutcome.quarantined;
+      }
+
+      final appliedSequence =
+          await (_database.select(_database.deviceSequences)..where(
+                (row) =>
+                    row.shopId.equals(event.shopId) &
+                    row.deviceId.equals(event.deviceId),
+              ))
+              .getSingleOrNull();
+      if (event.sequence <= (appliedSequence?.lastSequence ?? 0)) {
+        return EventApplicationOutcome.duplicate;
       }
 
       await _insertEnvelope(event);

@@ -49,6 +49,7 @@ class LocalAttachmentRepository
   Future<String> saveImportedAttachment(
     List<int> bytes, {
     required String stableKey,
+    String contentType = 'image/jpeg',
   }) {
     if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(stableKey)) {
       throw const AppException(
@@ -56,9 +57,18 @@ class LocalAttachmentRepository
         'The imported attachment identifier is invalid.',
       );
     }
+    final extension = switch (contentType) {
+      'image/jpeg' => 'jpg',
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      _ => throw const AppException(
+        AppErrorCategory.validation,
+        'The imported image type is not supported.',
+      ),
+    };
     return _writeBytes(
       bytes,
-      path.join('imports', '$stableKey.jpg'),
+      path.join('imports', '$stableKey.$extension'),
       operation: 'attachments.import_local',
     );
   }
