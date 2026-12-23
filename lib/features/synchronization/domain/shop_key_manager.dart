@@ -88,6 +88,8 @@ abstract interface class ShopKeyManager {
 
   Future<bool> hasShopDataKey(String shopId);
 
+  Future<void> deleteShopDataKey(String shopId);
+
   Future<WrappedKeyMaterial> wrapShopDataKey({
     required String shopId,
     required Uint8List recipientX25519PublicKey,

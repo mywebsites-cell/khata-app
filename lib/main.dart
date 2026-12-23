@@ -6,8 +6,11 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app_dependencies.dart';
+import 'core/errors/app_exception.dart';
 import 'core/logging/app_logger.dart';
+import 'core/security/app_lock_controller.dart';
 import 'core/update_check/update_check_gate.dart';
+import 'features/authentication/domain/shop_access_controller.dart';
 import 'screens/customer_list_screen.dart';
 import 'screens/join_shop_screen.dart';
 import 'screens/login_screen.dart';
@@ -21,9 +24,11 @@ import 'features/synchronization/domain/device_identity_repository.dart';
 import 'features/synchronization/domain/shop_device_setup_service.dart';
 import 'features/synchronization/domain/key_exchange_repository.dart';
 import 'features/synchronization/domain/shop_key_manager.dart';
+import 'features/synchronization/domain/shop_sync_snapshot.dart';
 import 'features/synchronization/domain/sync_service.dart';
 import 'features/synchronization/domain/trusted_device_repository.dart';
 import 'shared/widgets/async_error_view.dart';
+import 'shared/widgets/app_lock_gate.dart';
 import 'infrastructure/local_database/khata_database.dart';
 import 'infrastructure/background/android_sync_background_worker.dart';
 import 'supabase_config.dart';
@@ -108,7 +113,11 @@ class _AuthGate extends StatelessWidget {
         if (user == null) {
           return const LoginScreen();
         }
-        return _MembershipGate(userId: user.id);
+        final membershipGate = _MembershipGate(userId: user.id);
+        final appLock = context.read<AppLockController?>();
+        return appLock == null
+            ? membershipGate
+            : AppLockGate(controller: appLock, child: membershipGate);
       },
     );
   }
@@ -216,6 +225,12 @@ class _MembershipGateState extends State<_MembershipGate> {
         accountId: _selectedShopId!,
         isAdministrator: _selectedShopIsAdministrator,
         onJoinShop: _joinShop,
+        onAccessRevoked: () {
+          setState(() {
+            _selectedShopId = null;
+            _memberships = context.read<MembershipRepository>().listMyShops();
+          });
+        },
       );
     }
     return FutureBuilder<List<ShopMembership>>(
@@ -339,11 +354,13 @@ class _ShopBootstrapGate extends StatefulWidget {
     required this.accountId,
     required this.isAdministrator,
     required this.onJoinShop,
+    required this.onAccessRevoked,
   });
 
   final String accountId;
   final bool isAdministrator;
   final Future<void> Function() onJoinShop;
+  final VoidCallback onAccessRevoked;
 
   @override
   State<_ShopBootstrapGate> createState() => _ShopBootstrapGateState();
@@ -355,14 +372,23 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
   bool _continueWithLocalData = false;
   bool _started = false;
   Timer? _readinessTimer;
+  Timer? _accessPollTimer;
+  Timer? _offlineSetupRetryTimer;
   SyncService? _syncService;
+  ShopDeviceSetupService? _deviceSetupService;
   ShopDeviceSetupResult? _deviceSetup;
+  bool _offlineSetupPending = false;
+  bool _accessPollRunning = false;
+  bool _revocationCleanupRunning = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
+      context.read<ShopAccessController>().updateState(
+        ShopMemberAccessState.active,
+      );
       _startBootstrap();
     }
   }
@@ -372,6 +398,21 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.accountId != widget.accountId) {
       _continueWithLocalData = false;
+      _readinessTimer?.cancel();
+      _readinessTimer = null;
+      _accessPollTimer?.cancel();
+      _accessPollTimer = null;
+      _offlineSetupRetryTimer?.cancel();
+      _offlineSetupRetryTimer = null;
+      _offlineSetupPending = false;
+      _deviceSetupService = null;
+      _deviceSetup = null;
+      final oldSyncService = _syncService;
+      _syncService = null;
+      if (oldSyncService != null) unawaited(oldSyncService.stop());
+      context.read<ShopAccessController>().updateState(
+        ShopMemberAccessState.active,
+      );
       _startBootstrap();
     }
   }
@@ -388,8 +429,10 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _syncService != null) {
-      unawaited(_syncService!.syncNow());
+    if (state == AppLifecycleState.resumed) {
+      if (_offlineSetupPending) unawaited(_retryOfflineSetup());
+      final syncService = _syncService;
+      if (syncService != null) unawaited(syncService.syncNow());
     }
   }
 
@@ -397,6 +440,8 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _readinessTimer?.cancel();
+    _accessPollTimer?.cancel();
+    _offlineSetupRetryTimer?.cancel();
     final syncService = _syncService;
     if (syncService != null) unawaited(syncService.stop());
     super.dispose();
@@ -410,13 +455,70 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
       keyExchangeRepository: context.read<KeyExchangeRepository>(),
       shopKeyManager: context.read<ShopKeyManager>(),
     );
-    final deviceSetup = await setupService.prepare(
-      shopId: widget.accountId,
-      isAdministrator: widget.isAdministrator,
-    );
+    _deviceSetupService = setupService;
+    late final ShopDeviceSetupResult deviceSetup;
+    try {
+      deviceSetup = await setupService.prepare(
+        shopId: widget.accountId,
+        isAdministrator: widget.isAdministrator,
+      );
+    } on AppException catch (error, stackTrace) {
+      if (error.category != AppErrorCategory.network) rethrow;
+      final localAccess = await setupService.prepareFromLocalAccess(
+        shopId: widget.accountId,
+      );
+      if (localAccess == null) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+      deviceSetup = localAccess;
+      _offlineSetupPending = true;
+      _offlineSetupRetryTimer ??= Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => unawaited(_retryOfflineSetup()),
+      );
+    }
     if (mounted) setState(() => _deviceSetup = deviceSetup);
     final bootstrap = await bootstrapService.bootstrap(widget.accountId);
     return _ShopStartupResult(deviceSetup: deviceSetup, bootstrap: bootstrap);
+  }
+
+  Future<void> _retryOfflineSetup() async {
+    if (!mounted || !_offlineSetupPending) return;
+    final setupService = _deviceSetupService;
+    if (setupService == null) return;
+    try {
+      final deviceSetup = await setupService.prepare(
+        shopId: widget.accountId,
+        isAdministrator: widget.isAdministrator,
+      );
+      if (!mounted) return;
+      _offlineSetupPending = false;
+      _offlineSetupRetryTimer?.cancel();
+      _offlineSetupRetryTimer = null;
+      setState(() => _deviceSetup = deviceSetup);
+      if (deviceSetup.readiness == ShopDeviceReadiness.ready) {
+        unawaited(_syncService?.syncNow());
+      }
+    } on AppException catch (error, stackTrace) {
+      if (error.category == AppErrorCategory.network) return;
+      _offlineSetupPending = false;
+      _offlineSetupRetryTimer?.cancel();
+      _offlineSetupRetryTimer = null;
+      AppLogger.error(
+        operation: 'shop_device_setup.retry_after_offline',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } catch (error, stackTrace) {
+      _offlineSetupPending = false;
+      _offlineSetupRetryTimer?.cancel();
+      _offlineSetupRetryTimer = null;
+      AppLogger.error(
+        operation: 'shop_device_setup.retry_after_offline',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   void _retry() {
@@ -530,6 +632,58 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
       isAdministrator: widget.isAdministrator,
     );
     unawaited(_syncService!.start());
+    _accessPollTimer ??= Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => unawaited(_refreshShopAccess()),
+    );
+    unawaited(_refreshShopAccess());
+  }
+
+  Future<void> _refreshShopAccess() async {
+    if (!mounted || _accessPollRunning) return;
+    _accessPollRunning = true;
+    try {
+      final membershipRepository = context.read<MembershipRepository>();
+      final snapshotStore = context.read<ShopSnapshotStore?>();
+      final shopKeyManager = context.read<ShopKeyManager>();
+      final shopAccessController = context.read<ShopAccessController>();
+      final accessState = await membershipRepository.getMemberAccessState(
+        widget.accountId,
+      );
+      if (!mounted) return;
+      shopAccessController.updateState(accessState);
+      if (accessState == ShopMemberAccessState.removalPending) {
+        final syncService = _syncService;
+        if (syncService != null && !syncService.currentStatus.isActive) {
+          unawaited(syncService.syncNow());
+        }
+      } else if (accessState == ShopMemberAccessState.revoked &&
+          !_revocationCleanupRunning) {
+        _revocationCleanupRunning = true;
+        try {
+          await snapshotStore?.eraseShop(widget.accountId);
+          await shopKeyManager.deleteShopDataKey(widget.accountId);
+          if (mounted) widget.onAccessRevoked();
+        } catch (error, stackTrace) {
+          shopAccessController.reportCleanupError(error);
+          AppLogger.error(
+            operation: 'shop_access.erase_removed_shop',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        } finally {
+          _revocationCleanupRunning = false;
+        }
+      }
+    } catch (error, stackTrace) {
+      AppLogger.error(
+        operation: 'shop_access.refresh',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      _accessPollRunning = false;
+    }
   }
 
   void _scheduleReadinessRefresh() {
@@ -597,6 +751,7 @@ class _ShopBootstrapGateState extends State<_ShopBootstrapGate>
     isAdministrator: widget.isAdministrator,
     syncService: _syncService,
     onJoinShop: widget.onJoinShop,
+    isOfflineStartup: _deviceSetup?.isOfflineReady ?? false,
   );
 
   Widget _buildIncomplete({Object? error, required String message}) {

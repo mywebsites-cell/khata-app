@@ -1,5 +1,5 @@
 {
-  "version": "1.1.1+4012",
+  "version": "1.2.0+4014",
   "downloadUrl": "https://khata-app-download-site.vercel.app/khata.apk",
-  "releaseNotes": "Adds durable retryable cleanup for old relay attachments and replaced snapshots. Sync still keeps the latest shop snapshot and supports offline catch-up."
+  "releaseNotes": "Adds app-directed email confirmation, server-verified password reset codes, improved customer search, offline access to cached shop data, optional biometric app lock, invitations, sign-out, and sync-before-removal for shop members."
 }

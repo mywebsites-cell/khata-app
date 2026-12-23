@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/errors/app_error_presenter.dart';
 import '../features/authentication/domain/auth_repository.dart';
 import 'join_shop_screen.dart';
+import 'password_otp_screen.dart';
 
 /// Individual identity login; each member signs in with their own account.
 class LoginScreen extends StatefulWidget {
@@ -59,8 +60,8 @@ class _LoginScreenState extends State<LoginScreen> {
           setState(() {
             _isSignUp = false;
             _successMessage =
-                'Account created. Check your email for any verification step, '
-                'then sign in.';
+                'Account created. Open the confirmation email on this device '
+                'to verify your account and return to Shop Khata.';
           });
         }
       } else {
@@ -310,6 +311,25 @@ class _LoginScreenState extends State<LoginScreen> {
                             : 'New member? Create individual account',
                       ),
                     ),
+                    if (!_isSignUp) ...[
+                      TextButton(
+                        onPressed: _loading
+                            ? null
+                            : () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => PasswordOtpScreen(
+                                      initialEmail: _emailController.text
+                                          .trim(),
+                                      isPasswordChange: false,
+                                    ),
+                                  ),
+                                );
+                              },
+                        child: const Text('Forgot password?'),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: _loading

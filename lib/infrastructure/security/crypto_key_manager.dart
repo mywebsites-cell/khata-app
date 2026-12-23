@@ -59,16 +59,16 @@ class CryptoKeyManager implements ShopKeyManager {
   }
 
   Future<SimpleKeyPair> _x25519KeyPair() => _getOrCreateSeedPair(
-        storageKey: _x25519SeedKey,
-        newKeyPair: _x25519.newKeyPair,
-        newKeyPairFromSeed: _x25519.newKeyPairFromSeed,
-      );
+    storageKey: _x25519SeedKey,
+    newKeyPair: _x25519.newKeyPair,
+    newKeyPairFromSeed: _x25519.newKeyPairFromSeed,
+  );
 
   Future<SimpleKeyPair> _ed25519KeyPair() => _getOrCreateSeedPair(
-        storageKey: _ed25519SeedKey,
-        newKeyPair: _ed25519.newKeyPair,
-        newKeyPairFromSeed: _ed25519.newKeyPairFromSeed,
-      );
+    storageKey: _ed25519SeedKey,
+    newKeyPair: _ed25519.newKeyPair,
+    newKeyPairFromSeed: _ed25519.newKeyPairFromSeed,
+  );
 
   @override
   Future<Uint8List> getOrCreateShopDataKey(String shopId) async {
@@ -94,6 +94,10 @@ class CryptoKeyManager implements ShopKeyManager {
     final existing = await _secrets.read('$_shopKeyPrefix$shopId');
     return existing != null && existing.isNotEmpty;
   }
+
+  @override
+  Future<void> deleteShopDataKey(String shopId) =>
+      _secrets.delete('$_shopKeyPrefix$shopId');
 
   @override
   Future<WrappedKeyMaterial> wrapShopDataKey({
@@ -143,10 +147,7 @@ class CryptoKeyManager implements ShopKeyManager {
       mac: Mac(base64Decode(material.mac)),
     );
     final dataKey = await _aes.decrypt(box, secretKey: wrappingKey);
-    await _secrets.write(
-      '$_shopKeyPrefix$shopId',
-      base64Encode(dataKey),
-    );
+    await _secrets.write('$_shopKeyPrefix$shopId', base64Encode(dataKey));
   }
 
   Future<SecretKey> _deriveWrapKey(

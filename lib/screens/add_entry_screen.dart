@@ -8,6 +8,8 @@ import '../core/money.dart';
 import '../core/utilities/formatters.dart';
 import '../features/attachments/domain/attachment_payload.dart';
 import '../features/authentication/domain/auth_repository.dart';
+import '../features/authentication/domain/shop_access_controller.dart';
+import '../features/authentication/domain/shop_membership.dart';
 import '../features/transactions/domain/due_entry.dart';
 import '../features/transactions/domain/transaction_repository.dart';
 import '../widgets/image_picker_helper.dart';
@@ -82,6 +84,13 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   }
 
   Future<void> _save() async {
+    if (context.read<ShopAccessController>().state !=
+        ShopMemberAccessState.active) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This shop is read-only during removal.')),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     final amount = Money.parse(_amountController.text.trim());

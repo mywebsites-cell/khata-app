@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../core/errors/app_error_presenter.dart';
 import '../features/attachments/domain/attachment_payload.dart';
+import '../features/authentication/domain/shop_access_controller.dart';
+import '../features/authentication/domain/shop_membership.dart';
 import '../features/customers/domain/customer.dart';
 import '../features/customers/domain/customer_repository.dart';
 import '../widgets/customer_avatar.dart';
@@ -72,6 +74,13 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   }
 
   Future<void> _save() async {
+    if (context.read<ShopAccessController>().state !=
+        ShopMemberAccessState.active) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This shop is read-only during removal.')),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     final repository = context.read<CustomerRepository>();

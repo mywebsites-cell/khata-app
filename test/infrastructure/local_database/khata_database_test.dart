@@ -11,12 +11,94 @@ void main() {
     final database = KhataDatabase(NativeDatabase.memory());
     addTearDown(database.close);
 
-    expect(database.schemaVersion, 3);
+    expect(database.schemaVersion, 4);
     final foreignKeys = await database
         .customSelect('PRAGMA foreign_keys')
         .getSingle();
     expect(foreignKeys.read<int>('foreign_keys'), 1);
     expect(await database.select(database.shops).get(), isEmpty);
+  });
+
+  test('erases a removed shop and its local sync history', () async {
+    final database = KhataDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+
+    await _insertShop(database, 'shop-removed');
+    await database
+        .into(database.customers)
+        .insert(
+          CustomersCompanion.insert(
+            id: 'customer-removed',
+            shopId: 'shop-removed',
+            name: 'Removed Shop Customer',
+            createdAtUtcMicros: 1,
+            updatedAtUtcMicros: 1,
+          ),
+        );
+    await database
+        .into(database.entries)
+        .insert(
+          EntriesCompanion.insert(
+            id: 'entry-removed',
+            shopId: 'shop-removed',
+            customerId: 'customer-removed',
+            type: 'due',
+            amountMinor: 100,
+            createdAtUtcMicros: 1,
+          ),
+        );
+    await database
+        .into(database.syncEvents)
+        .insert(
+          SyncEventsCompanion.insert(
+            eventId: 'event-removed',
+            shopId: 'shop-removed',
+            entityType: 'customer',
+            entityId: 'customer-removed',
+            eventType: 'customer.created',
+            schemaVersion: 1,
+            deviceId: 'device-1',
+            createdAtUtcMicros: 1,
+            sequence: 1,
+            payloadJson: '{}',
+            integritySha256: '0' * 64,
+          ),
+        );
+    await database
+        .into(database.syncEventOutbox)
+        .insert(SyncEventOutboxCompanion.insert(eventId: 'event-removed'));
+    await database
+        .into(database.processedEvents)
+        .insert(
+          ProcessedEventsCompanion.insert(
+            eventId: 'event-removed',
+            shopId: 'shop-removed',
+            processedAtUtcMicros: 1,
+          ),
+        );
+    await database
+        .into(database.eventAttachments)
+        .insert(
+          EventAttachmentsCompanion.insert(
+            eventId: 'event-removed',
+            attachmentId: 'receipt',
+            contentType: 'image/jpeg',
+            sha256: '0' * 64,
+            byteLength: 1,
+            localPath: 'local-receipt.jpg',
+          ),
+        );
+
+    final attachmentPaths = await database.eraseShopData('shop-removed');
+
+    expect(attachmentPaths, ['local-receipt.jpg']);
+    expect(await database.select(database.shops).get(), isEmpty);
+    expect(await database.select(database.customers).get(), isEmpty);
+    expect(await database.select(database.entries).get(), isEmpty);
+    expect(await database.select(database.syncEvents).get(), isEmpty);
+    expect(await database.select(database.syncEventOutbox).get(), isEmpty);
+    expect(await database.select(database.processedEvents).get(), isEmpty);
+    expect(await database.select(database.eventAttachments).get(), isEmpty);
   });
 
   test(
@@ -81,7 +163,11 @@ void main() {
 
         database = KhataDatabase(NativeDatabase(databaseFile));
         final customer = await database.select(database.customers).getSingle();
-        expect(database.schemaVersion, 3);
+        expect(database.schemaVersion, 4);
+        expect(
+          await database.select(database.cachedShopMemberships).get(),
+          isEmpty,
+        );
         expect(customer.name, 'Legacy Customer');
         expect(customer.balanceMinor, 1250);
         expect(

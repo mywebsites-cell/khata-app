@@ -5,6 +5,8 @@ import 'dart:math';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/logging/app_logger.dart';
+import '../../authentication/domain/membership_repository.dart';
+import '../../authentication/domain/shop_membership.dart';
 import 'coordination_signal.dart';
 import 'event_ledger_repository.dart';
 import 'key_exchange_repository.dart';
@@ -31,6 +33,7 @@ class SyncService {
     required this.coordination,
     required this.transportFactory,
     this.relayService,
+    this.membershipRepository,
     this.isAdministrator = false,
     Uuid uuid = const Uuid(),
     Duration minBackoff = const Duration(seconds: 2),
@@ -53,6 +56,7 @@ class SyncService {
   final RemoteCoordinationService coordination;
   final PeerTransportFactory transportFactory;
   final SyncRelayService? relayService;
+  final MembershipRepository? membershipRepository;
   final Uuid _uuid;
   final Duration _minBackoff;
   final Duration _maxBackoff;
@@ -168,6 +172,22 @@ class SyncService {
             error: error,
             stackTrace: stackTrace,
           );
+        }
+      }
+      if (relayError == null &&
+          relayService != null &&
+          membershipRepository != null) {
+        final accessState = await membershipRepository!.getMemberAccessState(
+          shopId,
+        );
+        if (accessState == ShopMemberAccessState.removalPending) {
+          final pendingEvents = await ledger.pendingEvents(shopId, limit: 1);
+          if (pendingEvents.isEmpty) {
+            await membershipRepository!.acknowledgeMemberRemovalSync(
+              shopId: shopId,
+              deviceId: deviceId,
+            );
+          }
         }
       }
 

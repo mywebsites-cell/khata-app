@@ -1,5 +1,6 @@
 import 'package:provider/provider.dart';
 import 'package:flutter/widgets.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../features/account/domain/account_repository.dart';
@@ -21,8 +22,11 @@ import '../features/synchronization/domain/shop_key_manager.dart';
 import '../features/synchronization/domain/sync_service.dart';
 import '../features/synchronization/domain/sync_relay_repository.dart';
 import '../features/synchronization/domain/sync_relay_service.dart';
+import '../features/synchronization/domain/shop_sync_snapshot.dart';
 import '../features/synchronization/domain/trusted_device_repository.dart';
 import '../core/security/secret_store.dart';
+import '../core/security/app_lock_controller.dart';
+import '../features/authentication/domain/shop_access_controller.dart';
 import '../infrastructure/security/crypto_key_manager.dart';
 import '../infrastructure/webrtc/webrtc_peer_transport.dart';
 import '../infrastructure/supabase/supabase_remote_coordination_service.dart';
@@ -42,6 +46,7 @@ import '../infrastructure/local_database/event_mutation_capture.dart';
 import '../infrastructure/local_database/local_event_baseline_service.dart';
 import '../infrastructure/local_database/local_event_ledger_repository.dart';
 import '../infrastructure/local_database/local_shop_sync_snapshot_store.dart';
+import '../infrastructure/local_database/local_shop_membership_cache.dart';
 import '../infrastructure/local_database/local_settings_repository.dart';
 import '../infrastructure/local_database/local_shop_bootstrap_service.dart';
 import '../infrastructure/local_database/local_transaction_repository.dart';
@@ -75,6 +80,8 @@ class AppDependencies {
     required this.syncServiceFactory,
     this.joinIntent,
     this.syncRelayRepository,
+    this.appLockController,
+    this.shopSnapshotStore,
   });
 
   final AuthRepository authRepository;
@@ -96,12 +103,22 @@ class AppDependencies {
   final SyncServiceFactory syncServiceFactory;
   final JoinIntent? joinIntent;
   final SyncRelayRepository? syncRelayRepository;
+  final AppLockController? appLockController;
+  final ShopSnapshotStore? shopSnapshotStore;
 
   factory AppDependencies.fromSupabase(
     SupabaseClient client, {
     required KhataDatabase database,
   }) {
     final accountRepository = LocalAccountRepository(database);
+    final membershipRepository = SupabaseMembershipRepository(
+      client,
+      cache: LocalShopMembershipCache(database),
+    );
+    final appLockController = AppLockController(
+      secretStore: SecureSecretStore(),
+      authenticator: LocalDeviceAuthenticator(LocalAuthentication()),
+    );
     final attachmentRepository = LocalAttachmentRepository();
     final deviceIdentityRepository = LocalDeviceIdentityRepository(database);
     final eventCapture = EventMutationCapture(
@@ -158,7 +175,7 @@ class AppDependencies {
       ),
       deviceIdentityRepository: deviceIdentityRepository,
       eventLedgerRepository: eventLedgerRepository,
-      membershipRepository: SupabaseMembershipRepository(client),
+      membershipRepository: membershipRepository,
       trustedDeviceRepository: SupabaseTrustedDeviceRepository(client),
       invitationRepository: SupabaseInvitationRepository(client),
       keyExchangeRepository: keyExchangeRepository,
@@ -181,9 +198,12 @@ class AppDependencies {
               coordination: coordination,
               transportFactory: transportFactory,
               relayService: syncRelayService,
+              membershipRepository: membershipRepository,
             );
           },
       syncRelayRepository: syncRelayRepository,
+      appLockController: appLockController,
+      shopSnapshotStore: snapshotStore,
     );
   }
 
@@ -213,6 +233,11 @@ class AppDependencies {
         Provider<SyncServiceFactory>.value(value: syncServiceFactory),
         if (syncRelayRepository != null)
           Provider<SyncRelayRepository>.value(value: syncRelayRepository!),
+        Provider<AppLockController?>.value(value: appLockController),
+        ChangeNotifierProvider<ShopAccessController>(
+          create: (_) => ShopAccessController(),
+        ),
+        Provider<ShopSnapshotStore?>.value(value: shopSnapshotStore),
         ChangeNotifierProvider<JoinIntent>.value(
           value: joinIntent ?? JoinIntent(),
         ),

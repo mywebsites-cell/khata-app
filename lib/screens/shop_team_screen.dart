@@ -15,16 +15,20 @@ import '../features/synchronization/domain/key_exchange_repository.dart';
 import '../features/synchronization/domain/shop_key_manager.dart';
 import '../features/synchronization/domain/trusted_device.dart';
 import '../features/synchronization/domain/trusted_device_repository.dart';
+import '../features/synchronization/domain/sync_service.dart';
+import '../features/synchronization/domain/sync_status.dart';
 
 class ShopTeamScreen extends StatefulWidget {
   const ShopTeamScreen({
     super.key,
     required this.shopId,
     required this.isAdministrator,
+    this.syncService,
   });
 
   final String shopId;
   final bool isAdministrator;
+  final SyncService? syncService;
 
   @override
   State<ShopTeamScreen> createState() => _ShopTeamScreenState();
@@ -209,13 +213,21 @@ class _ShopTeamScreenState extends State<ShopTeamScreen> {
     });
   }
 
-  Future<void> _revokeMember(ShopMember member) async {
+  Future<void> _removeMember(ShopMember member) async {
+    if (member.removalPending) {
+      await _completeMemberRemoval(member);
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove this member?'),
+        title: const Text('Request member removal?'),
         content: const Text(
-          'Their account and registered devices will lose access to this shop.',
+          'Removal stays pending until every approved phone syncs its saved '
+          'changes and the owner phone confirms the latest shop data. Keep '
+          'their phones online and open. Synced records remain with the owner; '
+          'the removed phone clears its local shop data the next time it '
+          'reconnects.',
         ),
         actions: [
           TextButton(
@@ -224,19 +236,45 @@ class _ShopTeamScreenState extends State<ShopTeamScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove member'),
+            child: const Text('Request removal'),
           ),
         ],
       ),
     );
     if (!mounted || confirmed != true) return;
-    await _run('memberships.revoke', 'Unable to remove this member.', () async {
-      await context.read<MembershipRepository>().revokeMember(
-        shopId: widget.shopId,
-        userId: member.userId,
-      );
-      await _load();
-    });
+    await _run(
+      'memberships.request_removal',
+      'Unable to request member removal.',
+      () async {
+        await context.read<MembershipRepository>().requestMemberRemoval(
+          shopId: widget.shopId,
+          userId: member.userId,
+        );
+        await _load();
+      },
+    );
+  }
+
+  Future<void> _completeMemberRemoval(ShopMember member) async {
+    await _run(
+      'memberships.finalize_removal',
+      'Removal is waiting for all devices and the owner phone to sync.',
+      () async {
+        final membershipRepository = context.read<MembershipRepository>();
+        await widget.syncService?.syncNow();
+        if (!mounted) return;
+        if (widget.syncService?.currentStatus.phase == SyncStatusPhase.error) {
+          throw StateError(
+            'Owner sync failed. Check the connection and try again.',
+          );
+        }
+        await membershipRepository.finalizeMemberRemoval(
+          shopId: widget.shopId,
+          userId: member.userId,
+        );
+        await _load();
+      },
+    );
   }
 
   Future<void> _run(
@@ -270,9 +308,9 @@ class _ShopTeamScreenState extends State<ShopTeamScreen> {
   Future<void> _copyCode(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Code copied to clipboard')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Code copied to clipboard')));
     }
   }
 
@@ -362,15 +400,26 @@ class _ShopTeamScreenState extends State<ShopTeamScreen> {
         title: Text(
           '${member.displayName ?? member.userId.substring(0, 8)} · ${member.role == ShopMembershipRole.administrator ? 'Administrator' : 'Member'}',
         ),
-        subtitle: Text('$status · Joined ${member.createdAt.toLocal()}'),
+        subtitle: Text(
+          member.removalPending
+              ? 'Removal waiting for sync · Joined ${member.createdAt.toLocal()}'
+              : '$status · Joined ${member.createdAt.toLocal()}',
+        ),
         trailing:
             widget.isAdministrator &&
                 member.role != ShopMembershipRole.administrator &&
-                member.status != ShopMembershipStatus.revoked
+                (member.status == ShopMembershipStatus.active ||
+                    member.removalPending)
             ? IconButton(
-                tooltip: 'Remove member',
-                onPressed: _working ? null : () => _revokeMember(member),
-                icon: const Icon(Icons.person_remove_outlined),
+                tooltip: member.removalPending
+                    ? 'Sync and finish removal'
+                    : 'Remove member',
+                onPressed: _working ? null : () => _removeMember(member),
+                icon: Icon(
+                  member.removalPending
+                      ? Icons.sync
+                      : Icons.person_remove_outlined,
+                ),
               )
             : null,
       ),

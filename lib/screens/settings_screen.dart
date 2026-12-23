@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/errors/app_error_presenter.dart';
+import '../features/authentication/domain/shop_access_controller.dart';
+import '../features/authentication/domain/shop_membership.dart';
 import '../features/settings/domain/settings_repository.dart';
 import '../features/settings/domain/shop_settings.dart';
+import '../features/synchronization/domain/sync_service.dart';
+import 'account_security_screen.dart';
 import 'shop_team_screen.dart';
 
 /// Screen to configure shop name, country code, currency, and WhatsApp message template.
@@ -11,12 +15,14 @@ class SettingsScreen extends StatefulWidget {
   final String shopId;
   final ShopSettings initialSettings;
   final bool isAdministrator;
+  final SyncService? syncService;
 
   const SettingsScreen({
     super.key,
     required this.shopId,
     required this.initialSettings,
     required this.isAdministrator,
+    this.syncService,
   });
 
   @override
@@ -59,6 +65,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _save() async {
+    if (context.read<ShopAccessController>().state !=
+        ShopMemberAccessState.active) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This shop is read-only during removal.')),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _saving = true);
@@ -110,6 +123,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AccountSecurityScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.security_outlined),
+                label: const Text('Account & security'),
+              ),
+              const SizedBox(height: 16),
               if (widget.isAdministrator) ...[
                 OutlinedButton.icon(
                   onPressed: () {
@@ -119,6 +145,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         builder: (_) => ShopTeamScreen(
                           shopId: widget.shopId,
                           isAdministrator: true,
+                          syncService: widget.syncService,
                         ),
                       ),
                     );

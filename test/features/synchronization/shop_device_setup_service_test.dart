@@ -54,37 +54,40 @@ void main() {
     },
   );
 
-  test('auto-approved member device unwraps the shop key before syncing', () async {
-    final devices = _FakeTrustedDeviceRepository(
-      status: TrustedDeviceStatus.approved,
-    );
-    final keys = _FakeShopKeyManager();
-    final exchange = _FakeKeyExchangeRepository()
-      ..wraps = const [
-        ReceivedKeyWrap(
-          id: 'wrap-1',
-          fromDeviceId: 'device-admin',
-          material: WrappedKeyMaterial(
-            protocolVersion: 1,
-            senderX25519PublicKey: 'sender',
-            nonce: 'nonce',
-            ciphertext: 'encrypted',
-            mac: 'mac',
+  test(
+    'auto-approved member device unwraps the shop key before syncing',
+    () async {
+      final devices = _FakeTrustedDeviceRepository(
+        status: TrustedDeviceStatus.approved,
+      );
+      final keys = _FakeShopKeyManager();
+      final exchange = _FakeKeyExchangeRepository()
+        ..wraps = const [
+          ReceivedKeyWrap(
+            id: 'wrap-1',
+            fromDeviceId: 'device-admin',
+            material: WrappedKeyMaterial(
+              protocolVersion: 1,
+              senderX25519PublicKey: 'sender',
+              nonce: 'nonce',
+              ciphertext: 'encrypted',
+              mac: 'mac',
+            ),
           ),
-        ),
-      ];
+        ];
 
-    final result = await _service(
-      devices: devices,
-      keys: keys,
-      exchange: exchange,
-    ).prepare(shopId: 'shop-1', isAdministrator: false);
+      final result = await _service(
+        devices: devices,
+        keys: keys,
+        exchange: exchange,
+      ).prepare(shopId: 'shop-1', isAdministrator: false);
 
-    expect(result.readiness, ShopDeviceReadiness.ready);
-    expect(devices.approvedRegistrationIds, isEmpty);
-    expect(keys.unwrappedKeyCount, 1);
-    expect(keys.createdShopKeys, 0);
-  });
+      expect(result.readiness, ShopDeviceReadiness.ready);
+      expect(devices.approvedRegistrationIds, isEmpty);
+      expect(keys.unwrappedKeyCount, 1);
+      expect(keys.createdShopKeys, 0);
+    },
+  );
 
   test('administrator recovers a lost shop key after a reinstall', () async {
     final devices = _FakeTrustedDeviceRepository(
@@ -129,6 +132,34 @@ void main() {
 
     expect(result.readiness, ShopDeviceReadiness.revoked);
     expect(exchange.submittedDeviceIds, isEmpty);
+  });
+
+  test('existing local shop key allows an offline startup', () async {
+    final keys = _FakeShopKeyManager()..hasKey = true;
+    final result = await _service(
+      devices: _FakeTrustedDeviceRepository(
+        status: TrustedDeviceStatus.pending,
+      ),
+      keys: keys,
+      exchange: _FakeKeyExchangeRepository(),
+    ).prepareFromLocalAccess(shopId: 'shop-1');
+
+    expect(result, isNotNull);
+    expect(result!.readiness, ShopDeviceReadiness.ready);
+    expect(result.isOfflineReady, isTrue);
+    expect(result.registrationId, isNull);
+  });
+
+  test('offline startup is denied when this device has no shop key', () async {
+    final result = await _service(
+      devices: _FakeTrustedDeviceRepository(
+        status: TrustedDeviceStatus.pending,
+      ),
+      keys: _FakeShopKeyManager(),
+      exchange: _FakeKeyExchangeRepository(),
+    ).prepareFromLocalAccess(shopId: 'shop-1');
+
+    expect(result, isNull);
   });
 }
 
@@ -277,6 +308,11 @@ class _FakeShopKeyManager implements ShopKeyManager {
 
   @override
   Future<bool> hasShopDataKey(String shopId) async => hasKey;
+
+  @override
+  Future<void> deleteShopDataKey(String shopId) async {
+    hasKey = false;
+  }
 
   @override
   Future<void> unwrapAndStoreShopDataKey({

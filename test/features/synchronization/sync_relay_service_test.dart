@@ -507,4 +507,10 @@ class _MemorySnapshotStore implements ShopSnapshotStore {
       generation: generation,
     );
   }
+
+  @override
+  Future<void> eraseShop(String shopId) async {
+    applied = null;
+    sequenceVector = const {};
+  }
 }

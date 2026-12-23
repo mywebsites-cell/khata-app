@@ -17,11 +17,13 @@ class ShopDeviceSetupResult {
     required this.device,
     required this.registrationId,
     required this.readiness,
+    this.isOfflineReady = false,
   });
 
   final DeviceIdentity device;
-  final String registrationId;
+  final String? registrationId;
   final ShopDeviceReadiness readiness;
+  final bool isOfflineReady;
 }
 
 class ShopDeviceSetupService {
@@ -123,6 +125,19 @@ class ShopDeviceSetupService {
       readiness: hasShopKey
           ? ShopDeviceReadiness.ready
           : ShopDeviceReadiness.awaitingEncryptionKey,
+    );
+  }
+
+  Future<ShopDeviceSetupResult?> prepareFromLocalAccess({
+    required String shopId,
+  }) async {
+    final device = await _deviceIdentityRepository.loadOrCreateIdentity();
+    if (!await _shopKeyManager.hasShopDataKey(shopId)) return null;
+    return ShopDeviceSetupResult(
+      device: device,
+      registrationId: null,
+      readiness: ShopDeviceReadiness.ready,
+      isOfflineReady: true,
     );
   }
 

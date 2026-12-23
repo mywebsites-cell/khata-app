@@ -15,4 +15,12 @@ abstract interface class AuthRepository {
   });
 
   Future<void> signOut();
+
+  Future<void> requestPasswordOtp({required String email});
+
+  Future<void> confirmPasswordOtp({
+    required String email,
+    required String otp,
+    required String newPassword,
+  });
 }

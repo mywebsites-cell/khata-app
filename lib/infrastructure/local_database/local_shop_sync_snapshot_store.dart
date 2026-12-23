@@ -17,6 +17,14 @@ class LocalShopSyncSnapshotStore implements ShopSnapshotStore {
   final LocalAttachmentRepository _attachments;
 
   @override
+  Future<void> eraseShop(String shopId) async {
+    final paths = await _database.eraseShopData(shopId);
+    for (final localPath in paths) {
+      await _attachments.deleteAttachment(localPath);
+    }
+  }
+
+  @override
   Future<ShopSnapshotDocument> exportShop(String shopId) async {
     final shop = await (_database.select(
       _database.shops,

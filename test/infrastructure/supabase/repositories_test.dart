@@ -67,6 +67,45 @@ void main() {
       },
     );
 
+    test('signup confirmation redirects to the app callback', () async {
+      final requests = <Request>[];
+      final client = _createClient(
+        requests,
+        responseFor: (_) async =>
+            Response('{}', 200, headers: {'content-type': 'application/json'}),
+      );
+      addTearDown(client.dispose);
+
+      await SupabaseAuthRepository(client).signUp(
+        email: 'example@test.invalid',
+        password: 'test-only-password',
+        fullName: 'Example User',
+        phone: '03001234567',
+      );
+
+      expect(requests.single.url.path, '/auth/v1/signup');
+      expect(
+        requests.single.url.queryParameters['redirect_to'],
+        'khata://auth/callback',
+      );
+    });
+
+    test('password recovery redirects back to the app callback', () async {
+      final requests = <Request>[];
+      final client = _createClient(requests);
+      addTearDown(client.dispose);
+
+      await SupabaseAuthRepository(
+        client,
+      ).requestPasswordOtp(email: 'example@test.invalid');
+
+      expect(requests.single.url.path, '/auth/v1/recover');
+      expect(
+        requests.single.url.queryParameters['redirect_to'],
+        'khata://auth/callback',
+      );
+    });
+
     test(
       'customer repository prepares account then inserts customer fields',
       () async {
@@ -237,6 +276,20 @@ void main() {
       expect(exception.message, isNot(contains('record values')));
     },
   );
+
+  test('error mapping classifies retryable auth fetch failures as network', () {
+    final exception = SupabaseErrorMapper.map(
+      AuthRetryableFetchException(),
+      operation: 'auth.refresh',
+      fallbackMessage: 'Unable to refresh the session.',
+    );
+
+    expect(exception.category, AppErrorCategory.network);
+    expect(
+      exception.message,
+      'Network connection failed. Check your connection and try again.',
+    );
+  });
 }
 
 SupabaseClient _createClient(
@@ -246,6 +299,7 @@ SupabaseClient _createClient(
   return SupabaseClient(
     'http://localhost:54321',
     'test-publishable-key',
+    authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit),
     httpClient: MockClient((request) async {
       requests.add(request);
       if (responseFor != null) {

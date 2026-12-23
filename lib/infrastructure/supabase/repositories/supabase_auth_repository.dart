@@ -5,6 +5,8 @@ import '../../../features/authentication/domain/auth_identity.dart';
 import '../../../features/authentication/domain/auth_repository.dart';
 import '../supabase_error_mapper.dart';
 
+const _authCallbackUrl = 'khata://auth/callback';
+
 class SupabaseAuthRepository implements AuthRepository {
   SupabaseAuthRepository(this._client);
 
@@ -56,10 +58,8 @@ class SupabaseAuthRepository implements AuthRepository {
         await _client.auth.signUp(
           email: email.trim(),
           password: password,
-          data: {
-            'full_name': fullName.trim(),
-            'phone': phone.trim(),
-          },
+          emailRedirectTo: _authCallbackUrl,
+          data: {'full_name': fullName.trim(), 'phone': phone.trim()},
         );
       },
     );
@@ -72,6 +72,40 @@ class SupabaseAuthRepository implements AuthRepository {
       fallbackMessage: 'Unable to sign out. Please try again.',
       defaultCategory: AppErrorCategory.authentication,
       action: _client.auth.signOut,
+    );
+  }
+
+  @override
+  Future<void> requestPasswordOtp({required String email}) {
+    return SupabaseErrorMapper.protect<void>(
+      operation: 'auth.password_otp.request',
+      fallbackMessage: 'Unable to send the password verification code.',
+      defaultCategory: AppErrorCategory.authentication,
+      action: () => _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: _authCallbackUrl,
+      ),
+    );
+  }
+
+  @override
+  Future<void> confirmPasswordOtp({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) {
+    return SupabaseErrorMapper.protect<void>(
+      operation: 'auth.password_otp.confirm',
+      fallbackMessage: 'Unable to verify the code or update the password.',
+      defaultCategory: AppErrorCategory.authentication,
+      action: () async {
+        await _client.auth.verifyOTP(
+          email: email.trim(),
+          token: otp.trim(),
+          type: OtpType.recovery,
+        );
+        await _client.auth.updateUser(UserAttributes(password: newPassword));
+      },
     );
   }
 

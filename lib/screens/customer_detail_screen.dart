@@ -9,6 +9,8 @@ import '../core/utilities/formatters.dart';
 import '../features/customers/domain/customer.dart';
 import '../features/customers/domain/balance_calculator.dart';
 import '../features/customers/domain/customer_repository.dart';
+import '../features/authentication/domain/shop_access_controller.dart';
+import '../features/authentication/domain/shop_membership.dart';
 import '../features/settings/domain/shop_settings.dart';
 import '../features/transactions/domain/due_entry.dart';
 import '../features/transactions/domain/transaction_repository.dart';
@@ -22,12 +24,14 @@ class CustomerDetailScreen extends StatelessWidget {
   final String shopId;
   final String customerId;
   final ShopSettings settings;
+  final bool readOnly;
 
   const CustomerDetailScreen({
     super.key,
     required this.shopId,
     required this.customerId,
     required this.settings,
+    this.readOnly = false,
   });
 
   Future<void> _openWhatsApp(BuildContext context, Customer customer) async {
@@ -161,6 +165,13 @@ class CustomerDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accessState = context.watch<ShopAccessController>().state;
+    final isReadOnly = readOnly || accessState != ShopMemberAccessState.active;
+    if (accessState == ShopMemberAccessState.revoked) {
+      return const Scaffold(
+        body: Center(child: Text('You no longer have access to this shop.')),
+      );
+    }
     final customers = context.read<CustomerRepository>();
     final transactions = context.read<TransactionRepository>();
 
@@ -195,23 +206,25 @@ class CustomerDetailScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
             title: Text(customer.name),
-            actions: [
-              IconButton(
-                tooltip: 'Edit Customer',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AddEditCustomerScreen(
-                        shopId: shopId,
-                        customer: customer,
-                      ),
+            actions: isReadOnly
+                ? const []
+                : [
+                    IconButton(
+                      tooltip: 'Edit Customer',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => AddEditCustomerScreen(
+                              shopId: shopId,
+                              customer: customer,
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
-            ],
+                  ],
           ),
           body: Column(
             children: [
@@ -421,17 +434,18 @@ class CustomerDetailScreen extends StatelessWidget {
                                           ),
                                   ),
                                 ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 20,
+                              if (!isReadOnly)
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => _confirmDeleteEntry(
+                                    context,
+                                    transactions,
+                                    entry,
+                                  ),
                                 ),
-                                onPressed: () => _confirmDeleteEntry(
-                                  context,
-                                  transactions,
-                                  entry,
-                                ),
-                              ),
                             ],
                           ),
                         );
@@ -442,64 +456,74 @@ class CustomerDetailScreen extends StatelessWidget {
               ),
             ],
           ),
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => AddEntryScreen(
-                              shopId: shopId,
-                              customerId: customerId,
-                              customerName: customer.name,
-                              currencySymbol: settings.currencySymbol,
-                              initialType: EntryType.due,
-                            ),
-                          ),
-                        );
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.red.shade700,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Due'),
+          bottomNavigationBar: isReadOnly
+              ? const SafeArea(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'This shop is read-only while removal sync completes.',
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => AddEntryScreen(
-                              shopId: shopId,
-                              customerId: customerId,
-                              customerName: customer.name,
-                              currencySymbol: settings.currencySymbol,
-                              initialType: EntryType.paid,
+                )
+              : SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => AddEntryScreen(
+                                    shopId: shopId,
+                                    customerId: customerId,
+                                    customerName: customer.name,
+                                    currencySymbol: settings.currencySymbol,
+                                    initialType: EntryType.due,
+                                  ),
+                                ),
+                              );
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.red.shade700,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
                             ),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add Due'),
                           ),
-                        );
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.green.shade700,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      icon: const Icon(Icons.check_circle_outline),
-                      label: const Text('Record Payment'),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => AddEntryScreen(
+                                    shopId: shopId,
+                                    customerId: customerId,
+                                    customerName: customer.name,
+                                    currencySymbol: settings.currencySymbol,
+                                    initialType: EntryType.paid,
+                                  ),
+                                ),
+                              );
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.green.shade700,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            icon: const Icon(Icons.check_circle_outline),
+                            label: const Text('Record Payment'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
+                ),
         );
       },
     );

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khata_app/app/app_dependencies.dart';
 import 'package:khata_app/core/money.dart';
@@ -93,6 +94,16 @@ void main() {
     expect(find.text('Ali Store'), findsOneWidget);
     expect(find.text('Total Receivable Dues'), findsOneWidget);
 
+    final searchField = find.byType(TextField);
+    expect(searchField, findsOneWidget);
+    await tester.tap(searchField);
+    tester.testTextInput.enterText('A');
+    await tester.pump();
+    expect(tester.widget<TextField>(searchField).focusNode?.hasFocus, isTrue);
+    tester.testTextInput.enterText('Ali');
+    await tester.pump();
+    expect(tester.widget<TextField>(searchField).focusNode?.hasFocus, isTrue);
+
     await tester.tap(find.text('Ali Store'));
     await tester.pumpAndSettle();
 
@@ -184,10 +195,26 @@ class _FakeMembershipRepository implements MembershipRepository {
   Future<List<ShopMember>> listMembers(String shopId) async => const [];
 
   @override
-  Future<void> revokeMember({
+  Future<void> requestMemberRemoval({
     required String shopId,
     required String userId,
   }) async {}
+
+  @override
+  Future<void> acknowledgeMemberRemovalSync({
+    required String shopId,
+    required String deviceId,
+  }) async {}
+
+  @override
+  Future<void> finalizeMemberRemoval({
+    required String shopId,
+    required String userId,
+  }) async {}
+
+  @override
+  Future<ShopMemberAccessState> getMemberAccessState(String shopId) async =>
+      ShopMemberAccessState.active;
 
   @override
   Future<List<ShopMembership>> listMyShops() async {
@@ -321,6 +348,9 @@ class _FakeShopKeyManager implements ShopKeyManager {
   Future<bool> hasShopDataKey(String shopId) async => false;
 
   @override
+  Future<void> deleteShopDataKey(String shopId) async {}
+
+  @override
   Future<String> sign(Uint8List bytes) async => '';
 
   @override
@@ -368,6 +398,16 @@ class _FakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {}
+
+  @override
+  Future<void> requestPasswordOtp({required String email}) async {}
+
+  @override
+  Future<void> confirmPasswordOtp({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {}
 
   @override
   Future<void> signUp({

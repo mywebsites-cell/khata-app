@@ -196,4 +196,6 @@ abstract interface class ShopSnapshotStore {
   Future<AppliedShopSnapshot?> lastApplied(String shopId);
 
   Future<void> markApplied(String shopId, String snapshotId, int generation);
+
+  Future<void> eraseShop(String shopId);
 }

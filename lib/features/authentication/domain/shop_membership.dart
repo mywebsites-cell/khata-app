@@ -24,6 +24,7 @@ class ShopMember {
     required this.role,
     required this.status,
     required this.createdAt,
+    this.removalPending = false,
     this.displayName,
     this.revokedAt,
   });
@@ -32,6 +33,9 @@ class ShopMember {
   final ShopMembershipRole role;
   final ShopMembershipStatus status;
   final DateTime createdAt;
+  final bool removalPending;
   final String? displayName;
   final DateTime? revokedAt;
 }
+
+enum ShopMemberAccessState { active, removalPending, revoked }

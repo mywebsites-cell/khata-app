@@ -32,6 +32,21 @@ class Shops extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+class CachedShopMemberships extends Table {
+  TextColumn get userId => text()();
+  TextColumn get shopId => text()();
+  TextColumn get shopName => text()();
+  TextColumn get role => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {userId, shopId};
+
+  @override
+  List<String> get customConstraints => [
+    "CHECK (role IN ('administrator', 'member'))",
+  ];
+}
+
 @TableIndex(
   name: 'customers_shop_updated_idx',
   columns: {#shopId, #updatedAtUtcMicros},
@@ -315,6 +330,7 @@ class QuarantinedEvents extends Table {
 @DriftDatabase(
   tables: [
     Shops,
+    CachedShopMemberships,
     Customers,
     Entries,
     BootstrapProgress,
@@ -380,7 +396,7 @@ class KhataDatabase extends _$KhataDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -403,6 +419,9 @@ class KhataDatabase extends _$KhataDatabase {
       }
       if (from < 3 && to >= 3) {
         await migrator.createTable(shopSyncSnapshotStates);
+      }
+      if (from < 4 && to >= 4) {
+        await migrator.createTable(cachedShopMemberships);
       }
     },
     beforeOpen: (details) async {
@@ -439,6 +458,76 @@ class KhataDatabase extends _$KhataDatabase {
         SELECT RAISE(ABORT, 'quarantined events are immutable');
       END
     ''');
+  }
+
+  Future<List<String>> eraseShopData(String shopId) async {
+    final customers = await (select(
+      this.customers,
+    )..where((row) => row.shopId.equals(shopId))).get();
+    final entries = await (select(
+      this.entries,
+    )..where((row) => row.shopId.equals(shopId))).get();
+    final events = await (select(
+      syncEvents,
+    )..where((row) => row.shopId.equals(shopId))).get();
+    final eventIds = events.map((event) => event.eventId).toList();
+    final attachmentRows = eventIds.isEmpty
+        ? const <EventAttachmentData>[]
+        : await (select(
+            eventAttachments,
+          )..where((row) => row.eventId.isIn(eventIds))).get();
+
+    final paths = <String>{
+      ...customers.map((customer) => customer.photoPath).whereType<String>(),
+      ...entries.map((entry) => entry.receiptPath).whereType<String>(),
+      ...attachmentRows.map((attachment) => attachment.localPath),
+    };
+
+    await transaction(() async {
+      await customStatement('DROP TRIGGER IF EXISTS sync_events_no_delete');
+      await customStatement(
+        'DROP TRIGGER IF EXISTS quarantined_events_no_delete',
+      );
+      if (eventIds.isNotEmpty) {
+        await (delete(
+          syncEventOutbox,
+        )..where((row) => row.eventId.isIn(eventIds))).go();
+        await (delete(
+          processedEvents,
+        )..where((row) => row.eventId.isIn(eventIds))).go();
+        await (delete(
+          eventAttachments,
+        )..where((row) => row.eventId.isIn(eventIds))).go();
+        await (delete(
+          eventEntityHeads,
+        )..where((row) => row.eventId.isIn(eventIds))).go();
+        await (delete(
+          quarantinedEvents,
+        )..where((row) => row.sourceEventId.isIn(eventIds))).go();
+      }
+      await (delete(
+        quarantinedEvents,
+      )..where((row) => row.shopId.equals(shopId))).go();
+      await (delete(
+        eventEntityHeads,
+      )..where((row) => row.shopId.equals(shopId))).go();
+      await (delete(
+        shopEventBaselines,
+      )..where((row) => row.shopId.equals(shopId))).go();
+      await (delete(
+        this.entries,
+      )..where((row) => row.shopId.equals(shopId))).go();
+      await (delete(
+        this.customers,
+      )..where((row) => row.shopId.equals(shopId))).go();
+      await (delete(
+        syncEvents,
+      )..where((row) => row.shopId.equals(shopId))).go();
+      await (delete(shops)..where((row) => row.id.equals(shopId))).go();
+      await _createEventImmutabilityTriggers();
+    });
+
+    return paths.toList(growable: false);
   }
 }
 

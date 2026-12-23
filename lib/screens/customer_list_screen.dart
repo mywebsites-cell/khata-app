@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/utilities/formatters.dart';
-import '../features/authentication/domain/auth_repository.dart';
 import '../features/customers/domain/balance_calculator.dart';
 import '../features/customers/domain/customer.dart';
 import '../features/customers/domain/customer_repository.dart';
 import '../features/customers/domain/customer_search.dart';
+import '../features/authentication/domain/shop_access_controller.dart';
+import '../features/authentication/domain/shop_membership.dart';
 import '../features/settings/domain/settings_repository.dart';
 import '../features/settings/domain/shop_settings.dart';
 import '../features/synchronization/domain/sync_service.dart';
@@ -18,6 +19,7 @@ import '../widgets/customer_avatar.dart';
 import 'add_edit_customer_screen.dart';
 import 'customer_detail_screen.dart';
 import 'settings_screen.dart';
+import 'shop_team_screen.dart';
 
 /// Main screen showing the live searchable list of customers and total shop dues.
 class CustomerListScreen extends StatefulWidget {
@@ -25,6 +27,7 @@ class CustomerListScreen extends StatefulWidget {
   final bool isAdministrator;
   final SyncService? syncService;
   final Future<void> Function()? onJoinShop;
+  final bool isOfflineStartup;
 
   const CustomerListScreen({
     super.key,
@@ -32,6 +35,7 @@ class CustomerListScreen extends StatefulWidget {
     required this.isAdministrator,
     this.syncService,
     this.onJoinShop,
+    this.isOfflineStartup = false,
   });
 
   @override
@@ -40,20 +44,56 @@ class CustomerListScreen extends StatefulWidget {
 
 class _CustomerListScreenState extends State<CustomerListScreen> {
   final _searchController = TextEditingController();
-  String _searchQuery = '';
+  final _searchFocusNode = FocusNode();
+  final _searchQuery = ValueNotifier<String>('');
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocusNode.dispose();
+    _searchQuery.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final accessController = context.watch<ShopAccessController>();
+    final accessState = accessController.state;
+    if (accessState == ShopMemberAccessState.revoked) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.person_off_outlined, size: 48),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'You no longer have access to this shop.',
+                    textAlign: TextAlign.center,
+                  ),
+                  if (accessController.cleanupError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Local cleanup is still pending: '
+                      '${accessController.cleanupError}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final customers = context.read<CustomerRepository>();
     final settingsRepository = context.read<SettingsRepository>();
-    final auth = context.read<AuthRepository>();
-
     return StreamBuilder<ShopSettings>(
       stream: settingsRepository.watchSettings(widget.shopId),
       builder: (context, settingsSnap) {
@@ -98,10 +138,44 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                   },
                 ),
               if (widget.onJoinShop != null)
-                IconButton(
-                  tooltip: 'Join a shop',
+                PopupMenuButton<String>(
+                  tooltip: 'QR and invitations',
                   icon: const Icon(Icons.qr_code_scanner),
-                  onPressed: () => unawaited(widget.onJoinShop!.call()),
+                  onSelected: (action) {
+                    if (action == 'join') {
+                      unawaited(widget.onJoinShop!.call());
+                    } else if (action == 'invite') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ShopTeamScreen(
+                            shopId: widget.shopId,
+                            isAdministrator: true,
+                            syncService: widget.syncService,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      value: 'join',
+                      child: ListTile(
+                        leading: Icon(Icons.qr_code_scanner),
+                        title: Text('Scan or enter invite'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    if (widget.isAdministrator)
+                      const PopupMenuItem(
+                        value: 'invite',
+                        child: ListTile(
+                          leading: Icon(Icons.qr_code_2),
+                          title: Text('Create invite QR/code'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                  ],
                 ),
               IconButton(
                 tooltip: 'Shop Settings',
@@ -114,15 +188,11 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                         shopId: widget.shopId,
                         initialSettings: settings,
                         isAdministrator: widget.isAdministrator,
+                        syncService: widget.syncService,
                       ),
                     ),
                   );
                 },
-              ),
-              IconButton(
-                tooltip: 'Sign Out',
-                icon: const Icon(Icons.logout),
-                onPressed: () => auth.signOut(),
               ),
             ],
           ),
@@ -140,11 +210,40 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               }
 
               final allCustomers = customersSnap.data ?? [];
-              final filtered = filterCustomers(allCustomers, _searchQuery);
               final totalDue = BalanceCalculator.totalReceivable(allCustomers);
 
               return Column(
                 children: [
+                  if (widget.isOfflineStartup)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.tertiaryContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Offline mode: saved changes will sync when this phone '
+                        'reconnects.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  if (accessState == ShopMemberAccessState.removalPending)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Shop removal requested. This phone is read-only while '
+                        'its saved changes sync to the owner.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   Container(
                     width: double.infinity,
                     margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
@@ -185,116 +284,135 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                     ),
                     child: TextField(
                       controller: _searchController,
+                      focusNode: _searchFocusNode,
                       decoration: InputDecoration(
                         hintText: 'Search by customer name or phone...',
                         prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                              )
-                            : null,
+                        suffixIcon: ValueListenableBuilder<String>(
+                          valueListenable: _searchQuery,
+                          builder: (context, query, child) => query.isEmpty
+                              ? const SizedBox.shrink()
+                              : IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    _searchQuery.value = '';
+                                  },
+                                ),
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                         isDense: true,
                       ),
-                      onChanged: (v) => setState(() => _searchQuery = v),
+                      onChanged: (value) => _searchQuery.value = value,
                     ),
                   ),
                   Expanded(
-                    child: filtered.isEmpty
-                        ? Center(
-                            child: Text(
-                              allCustomers.isEmpty
-                                  ? 'No customers yet.\nTap + Add Customer to start.'
-                                  : 'No customers match "$_searchQuery".',
-                              textAlign: TextAlign.center,
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.only(bottom: 88),
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              final customer = filtered[index];
-                              final hasDue = BalanceCalculator.hasReceivable(
-                                customer.balance,
-                              );
-                              final balanceColor = hasDue
-                                  ? Colors.red.shade700
-                                  : Colors.green.shade700;
-
-                              return ListTile(
-                                leading: CustomerAvatar(
-                                  name: customer.name,
-                                  photoUrl: customer.photoUrl,
-                                  photoPath: customer.photoPath,
+                    child: ValueListenableBuilder<String>(
+                      valueListenable: _searchQuery,
+                      builder: (context, query, child) {
+                        final filtered = filterCustomers(allCustomers, query);
+                        return filtered.isEmpty
+                            ? Center(
+                                child: Text(
+                                  allCustomers.isEmpty
+                                      ? 'No customers yet.\nTap + Add Customer to start.'
+                                      : 'No customers match "$query".',
+                                  textAlign: TextAlign.center,
                                 ),
-                                title: Text(
-                                  customer.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                subtitle: Text(customer.phone),
-                                trailing: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      formatCurrency(
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.only(bottom: 88),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, _) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (context, index) {
+                                  final customer = filtered[index];
+                                  final hasDue =
+                                      BalanceCalculator.hasReceivable(
                                         customer.balance,
-                                        settings.currencySymbol,
-                                      ),
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                        color: balanceColor,
+                                      );
+                                  final balanceColor = hasDue
+                                      ? Colors.red.shade700
+                                      : Colors.green.shade700;
+
+                                  return ListTile(
+                                    leading: CustomerAvatar(
+                                      name: customer.name,
+                                      photoUrl: customer.photoUrl,
+                                      photoPath: customer.photoPath,
+                                    ),
+                                    title: Text(
+                                      customer.name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    Text(
-                                      hasDue ? 'Due' : 'Settled',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: balanceColor,
-                                      ),
+                                    subtitle: Text(customer.phone),
+                                    trailing: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          formatCurrency(
+                                            customer.balance,
+                                            settings.currencySymbol,
+                                          ),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 15,
+                                            color: balanceColor,
+                                          ),
+                                        ),
+                                        Text(
+                                          hasDue ? 'Due' : 'Settled',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: balanceColor,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => CustomerDetailScreen(
-                                        shopId: widget.shopId,
-                                        customerId: customer.id,
-                                        settings: settings,
-                                      ),
-                                    ),
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => CustomerDetailScreen(
+                                            shopId: widget.shopId,
+                                            customerId: customer.id,
+                                            settings: settings,
+                                            readOnly:
+                                                accessState !=
+                                                ShopMemberAccessState.active,
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   );
                                 },
                               );
-                            },
-                          ),
+                      },
+                    ),
                   ),
                 ],
               );
             },
           ),
           floatingActionButton: FloatingActionButton.extended(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => AddEditCustomerScreen(shopId: widget.shopId),
-                ),
-              );
-            },
+            onPressed: accessState == ShopMemberAccessState.active
+                ? () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AddEditCustomerScreen(shopId: widget.shopId),
+                      ),
+                    );
+                  }
+                : null,
             icon: const Icon(Icons.person_add_alt_1),
             label: const Text('Add Customer'),
           ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/errors/app_exception.dart';
@@ -24,7 +25,10 @@ class SupabaseErrorMapper {
       code: code,
       defaultCategory: defaultCategory,
     );
-    final message = error is AuthException && error.message.trim().isNotEmpty
+    final message =
+        category == AppErrorCategory.authentication &&
+            error is AuthException &&
+            error.message.trim().isNotEmpty
         ? error.message
         : _safeMessage(category, fallbackMessage);
 
@@ -88,10 +92,12 @@ class SupabaseErrorMapper {
     required String? code,
     required AppErrorCategory defaultCategory,
   }) {
+    if (error is AuthRetryableFetchException) return AppErrorCategory.network;
     if (error is AuthException) return AppErrorCategory.authentication;
     if (error is SocketException ||
         error is TimeoutException ||
-        error is HttpException) {
+        error is HttpException ||
+        error is ClientException) {
       return AppErrorCategory.network;
     }
     if (error is PostgrestException) {

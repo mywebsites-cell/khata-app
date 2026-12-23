@@ -533,6 +533,317 @@ class ShopsCompanion extends UpdateCompanion<Shop> {
   }
 }
 
+class $CachedShopMembershipsTable extends CachedShopMemberships
+    with TableInfo<$CachedShopMembershipsTable, CachedShopMembership> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CachedShopMembershipsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _shopIdMeta = const VerificationMeta('shopId');
+  @override
+  late final GeneratedColumn<String> shopId = GeneratedColumn<String>(
+    'shop_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _shopNameMeta = const VerificationMeta(
+    'shopName',
+  );
+  @override
+  late final GeneratedColumn<String> shopName = GeneratedColumn<String>(
+    'shop_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [userId, shopId, shopName, role];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cached_shop_memberships';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CachedShopMembership> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('shop_id')) {
+      context.handle(
+        _shopIdMeta,
+        shopId.isAcceptableOrUnknown(data['shop_id']!, _shopIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_shopIdMeta);
+    }
+    if (data.containsKey('shop_name')) {
+      context.handle(
+        _shopNameMeta,
+        shopName.isAcceptableOrUnknown(data['shop_name']!, _shopNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_shopNameMeta);
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+        _roleMeta,
+        role.isAcceptableOrUnknown(data['role']!, _roleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, shopId};
+  @override
+  CachedShopMembership map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CachedShopMembership(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      shopId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}shop_id'],
+      )!,
+      shopName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}shop_name'],
+      )!,
+      role: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}role'],
+      )!,
+    );
+  }
+
+  @override
+  $CachedShopMembershipsTable createAlias(String alias) {
+    return $CachedShopMembershipsTable(attachedDatabase, alias);
+  }
+}
+
+class CachedShopMembership extends DataClass
+    implements Insertable<CachedShopMembership> {
+  final String userId;
+  final String shopId;
+  final String shopName;
+  final String role;
+  const CachedShopMembership({
+    required this.userId,
+    required this.shopId,
+    required this.shopName,
+    required this.role,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['shop_id'] = Variable<String>(shopId);
+    map['shop_name'] = Variable<String>(shopName);
+    map['role'] = Variable<String>(role);
+    return map;
+  }
+
+  CachedShopMembershipsCompanion toCompanion(bool nullToAbsent) {
+    return CachedShopMembershipsCompanion(
+      userId: Value(userId),
+      shopId: Value(shopId),
+      shopName: Value(shopName),
+      role: Value(role),
+    );
+  }
+
+  factory CachedShopMembership.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CachedShopMembership(
+      userId: serializer.fromJson<String>(json['userId']),
+      shopId: serializer.fromJson<String>(json['shopId']),
+      shopName: serializer.fromJson<String>(json['shopName']),
+      role: serializer.fromJson<String>(json['role']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'shopId': serializer.toJson<String>(shopId),
+      'shopName': serializer.toJson<String>(shopName),
+      'role': serializer.toJson<String>(role),
+    };
+  }
+
+  CachedShopMembership copyWith({
+    String? userId,
+    String? shopId,
+    String? shopName,
+    String? role,
+  }) => CachedShopMembership(
+    userId: userId ?? this.userId,
+    shopId: shopId ?? this.shopId,
+    shopName: shopName ?? this.shopName,
+    role: role ?? this.role,
+  );
+  CachedShopMembership copyWithCompanion(CachedShopMembershipsCompanion data) {
+    return CachedShopMembership(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      shopId: data.shopId.present ? data.shopId.value : this.shopId,
+      shopName: data.shopName.present ? data.shopName.value : this.shopName,
+      role: data.role.present ? data.role.value : this.role,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CachedShopMembership(')
+          ..write('userId: $userId, ')
+          ..write('shopId: $shopId, ')
+          ..write('shopName: $shopName, ')
+          ..write('role: $role')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(userId, shopId, shopName, role);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CachedShopMembership &&
+          other.userId == this.userId &&
+          other.shopId == this.shopId &&
+          other.shopName == this.shopName &&
+          other.role == this.role);
+}
+
+class CachedShopMembershipsCompanion
+    extends UpdateCompanion<CachedShopMembership> {
+  final Value<String> userId;
+  final Value<String> shopId;
+  final Value<String> shopName;
+  final Value<String> role;
+  final Value<int> rowid;
+  const CachedShopMembershipsCompanion({
+    this.userId = const Value.absent(),
+    this.shopId = const Value.absent(),
+    this.shopName = const Value.absent(),
+    this.role = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CachedShopMembershipsCompanion.insert({
+    required String userId,
+    required String shopId,
+    required String shopName,
+    required String role,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       shopId = Value(shopId),
+       shopName = Value(shopName),
+       role = Value(role);
+  static Insertable<CachedShopMembership> custom({
+    Expression<String>? userId,
+    Expression<String>? shopId,
+    Expression<String>? shopName,
+    Expression<String>? role,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (shopId != null) 'shop_id': shopId,
+      if (shopName != null) 'shop_name': shopName,
+      if (role != null) 'role': role,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CachedShopMembershipsCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? shopId,
+    Value<String>? shopName,
+    Value<String>? role,
+    Value<int>? rowid,
+  }) {
+    return CachedShopMembershipsCompanion(
+      userId: userId ?? this.userId,
+      shopId: shopId ?? this.shopId,
+      shopName: shopName ?? this.shopName,
+      role: role ?? this.role,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (shopId.present) {
+      map['shop_id'] = Variable<String>(shopId.value);
+    }
+    if (shopName.present) {
+      map['shop_name'] = Variable<String>(shopName.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CachedShopMembershipsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('shopId: $shopId, ')
+          ..write('shopName: $shopName, ')
+          ..write('role: $role, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $CustomersTable extends Customers
     with TableInfo<$CustomersTable, LocalCustomer> {
   @override
@@ -6838,6 +7149,8 @@ abstract class _$KhataDatabase extends GeneratedDatabase {
   _$KhataDatabase(QueryExecutor e) : super(e);
   $KhataDatabaseManager get managers => $KhataDatabaseManager(this);
   late final $ShopsTable shops = $ShopsTable(this);
+  late final $CachedShopMembershipsTable cachedShopMemberships =
+      $CachedShopMembershipsTable(this);
   late final $CustomersTable customers = $CustomersTable(this);
   late final $EntriesTable entries = $EntriesTable(this);
   late final $BootstrapProgressTable bootstrapProgress =
@@ -6892,6 +7205,7 @@ abstract class _$KhataDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     shops,
+    cachedShopMemberships,
     customers,
     entries,
     bootstrapProgress,
@@ -8110,6 +8424,206 @@ typedef $$ShopsTableProcessedTableManager =
         bool shopSyncSnapshotStatesRefs,
         bool eventEntityHeadsRefs,
       })
+    >;
+typedef $$CachedShopMembershipsTableCreateCompanionBuilder =
+    CachedShopMembershipsCompanion Function({
+      required String userId,
+      required String shopId,
+      required String shopName,
+      required String role,
+      Value<int> rowid,
+    });
+typedef $$CachedShopMembershipsTableUpdateCompanionBuilder =
+    CachedShopMembershipsCompanion Function({
+      Value<String> userId,
+      Value<String> shopId,
+      Value<String> shopName,
+      Value<String> role,
+      Value<int> rowid,
+    });
+
+class $$CachedShopMembershipsTableFilterComposer
+    extends Composer<_$KhataDatabase, $CachedShopMembershipsTable> {
+  $$CachedShopMembershipsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get shopId => $composableBuilder(
+    column: $table.shopId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get shopName => $composableBuilder(
+    column: $table.shopName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CachedShopMembershipsTableOrderingComposer
+    extends Composer<_$KhataDatabase, $CachedShopMembershipsTable> {
+  $$CachedShopMembershipsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get shopId => $composableBuilder(
+    column: $table.shopId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get shopName => $composableBuilder(
+    column: $table.shopName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CachedShopMembershipsTableAnnotationComposer
+    extends Composer<_$KhataDatabase, $CachedShopMembershipsTable> {
+  $$CachedShopMembershipsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get shopId =>
+      $composableBuilder(column: $table.shopId, builder: (column) => column);
+
+  GeneratedColumn<String> get shopName =>
+      $composableBuilder(column: $table.shopName, builder: (column) => column);
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+}
+
+class $$CachedShopMembershipsTableTableManager
+    extends
+        RootTableManager<
+          _$KhataDatabase,
+          $CachedShopMembershipsTable,
+          CachedShopMembership,
+          $$CachedShopMembershipsTableFilterComposer,
+          $$CachedShopMembershipsTableOrderingComposer,
+          $$CachedShopMembershipsTableAnnotationComposer,
+          $$CachedShopMembershipsTableCreateCompanionBuilder,
+          $$CachedShopMembershipsTableUpdateCompanionBuilder,
+          (
+            CachedShopMembership,
+            BaseReferences<
+              _$KhataDatabase,
+              $CachedShopMembershipsTable,
+              CachedShopMembership
+            >,
+          ),
+          CachedShopMembership,
+          PrefetchHooks Function()
+        > {
+  $$CachedShopMembershipsTableTableManager(
+    _$KhataDatabase db,
+    $CachedShopMembershipsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CachedShopMembershipsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$CachedShopMembershipsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CachedShopMembershipsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> shopId = const Value.absent(),
+                Value<String> shopName = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CachedShopMembershipsCompanion(
+                userId: userId,
+                shopId: shopId,
+                shopName: shopName,
+                role: role,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String shopId,
+                required String shopName,
+                required String role,
+                Value<int> rowid = const Value.absent(),
+              }) => CachedShopMembershipsCompanion.insert(
+                userId: userId,
+                shopId: shopId,
+                shopName: shopName,
+                role: role,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CachedShopMembershipsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$KhataDatabase,
+      $CachedShopMembershipsTable,
+      CachedShopMembership,
+      $$CachedShopMembershipsTableFilterComposer,
+      $$CachedShopMembershipsTableOrderingComposer,
+      $$CachedShopMembershipsTableAnnotationComposer,
+      $$CachedShopMembershipsTableCreateCompanionBuilder,
+      $$CachedShopMembershipsTableUpdateCompanionBuilder,
+      (
+        CachedShopMembership,
+        BaseReferences<
+          _$KhataDatabase,
+          $CachedShopMembershipsTable,
+          CachedShopMembership
+        >,
+      ),
+      CachedShopMembership,
+      PrefetchHooks Function()
     >;
 typedef $$CustomersTableCreateCompanionBuilder =
     CustomersCompanion Function({
@@ -13503,6 +14017,8 @@ class $KhataDatabaseManager {
   $KhataDatabaseManager(this._db);
   $$ShopsTableTableManager get shops =>
       $$ShopsTableTableManager(_db, _db.shops);
+  $$CachedShopMembershipsTableTableManager get cachedShopMemberships =>
+      $$CachedShopMembershipsTableTableManager(_db, _db.cachedShopMemberships);
   $$CustomersTableTableManager get customers =>
       $$CustomersTableTableManager(_db, _db.customers);
   $$EntriesTableTableManager get entries =>
